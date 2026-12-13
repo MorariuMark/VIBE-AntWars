@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { POWERUP_TYPES } from '../data/upgrades.js';
 import { seeded } from '../models/geo.js';
 
+export const SPELL_HOTKEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '='];
+
 const PICKUP_COLORS = {
   mega: '#ffb300',
   freeze: '#5bd6ff',
@@ -422,6 +424,39 @@ export class PowerUps {
     return collected;
   }
 
+  hasActiveSpell() {
+    return !!(
+      this.activeTool ||
+      this.game.hand?.mega ||
+      this.frozen > 0 ||
+      this.rapid > 0 ||
+      this.decoyTimer > 0 ||
+      this.rainTimer > 0 ||
+      this.zapTimer > 0 ||
+      this.domeTimer > 0
+    );
+  }
+
+  getAvailableTypes() {
+    return POWERUP_TYPES.filter((t) => (this.inventory[t] || 0) > 0);
+  }
+
+  getHotkeyMap() {
+    const map = {};
+    const avail = this.getAvailableTypes();
+    for (let i = 0; i < avail.length && i < SPELL_HOTKEYS.length; i++) {
+      map[avail[i]] = SPELL_HOTKEYS[i];
+    }
+    return map;
+  }
+
+  getTypeForHotkey(key) {
+    const idx = SPELL_HOTKEYS.indexOf(key);
+    if (idx < 0) return null;
+    const avail = this.getAvailableTypes();
+    return avail[idx] || null;
+  }
+
   activate(type) {
     if (!this.inventory[type] || this.inventory[type] <= 0) return false;
     const sp = this.game.stats.spells;
@@ -696,7 +731,7 @@ export class PowerUps {
           const pz = (Math.random() - 0.5) * Math.min(18, B.maxZ - B.minZ - 2.4);
           if (Math.hypot(px, pz) > 2.5) {
             this.addZone('puddle', px, pz, 0.95 + Math.random() * 0.4, sp.rainPuddleLife, {
-              slow: 0.28,
+              slow: 0.2,
               drownTime: sp.rainDrownTime,
               organic: true,
               seed: Math.random() * 9999,

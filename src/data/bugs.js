@@ -22,8 +22,8 @@ export const BUGS = {
   },
   leafcutter: {
     name: 'Leafcutter Ant', hp: 2, speed: 1.5, bite: 1.6, biteInterval: 1.0, crumbs: 5,
-    scale: 0.68, radius: 0.32, splat: '#3d6b26', cap: 180, shielded: true,
-    desc: 'Carries a leaf shield. 2 HP and resists shockwaves.',
+    scale: 0.68, radius: 0.32, splat: '#3d6b26', cap: 180, shielded: true, leafShield: 1.5,
+    desc: 'Carries a leaf shield that absorbs initial hits & spells before dropping off.',
   },
   beetle: {
     name: 'Beetle', hp: 3, speed: 0.75, bite: 3.0, biteInterval: 1.2, crumbs: 6,

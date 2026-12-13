@@ -704,11 +704,18 @@ export class UI {
       this.el.snow.classList.toggle('blizzard', isChristmas && blizzardActive);
     }
 
+    const hotkeys = powerUps.getHotkeyMap();
     for (const t of POWERUP_TYPES) {
       const cnt = powerUps.inventory[t] || 0;
       const btn = this.root.querySelector(`.pu-btn[data-pu="${t}"]`);
       const badge = this.root.querySelector(`#pu-count-${t}`);
+      const keyEl = btn.querySelector('.pu-key');
       badge.textContent = cnt;
+      const hk = hotkeys[t] || '';
+      if (keyEl) keyEl.textContent = hk;
+      btn.title = hk
+        ? `${POWERUPS[t].name}: ${POWERUPS[t].desc} (Key ${hk})`
+        : `${POWERUPS[t].name}: ${POWERUPS[t].desc}`;
       const active =
         (t === 'mega' && handMega) ||
         (t === 'freeze' && powerUps.frozen > 0) ||
@@ -800,6 +807,7 @@ export class UI {
   showResult({
     won,
     gameOver = false,
+    canRevive = false,
     livesLeft = 3,
     levelId,
     stars,
@@ -877,6 +885,9 @@ export class UI {
       addBtn('Shop', 'pink', () => { this.shopReturnTo = 'result'; this.showModal('shop'); });
       addBtn('Menu', 'secondary', () => this.game.goToMenu());
     } else if (gameOver) {
+      if (canRevive) {
+        addBtn('🎬 Watch Ad: Revive (+3 Lives)', 'pink', () => this.game.tryRewardedRevive());
+      }
       addBtn('Start New Game (Lv.1)', 'green', () => this.game.startNewRun());
       addBtn('Main Menu', 'secondary', () => this.game.goToMenu());
     } else {

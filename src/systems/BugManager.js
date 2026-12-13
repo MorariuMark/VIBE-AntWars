@@ -23,8 +23,10 @@ export class BugManager {
     const geos = getBugGeometries();
     const mats = getBugMaterials();
     this.meshes = {};
-    for (const type of BUG_TYPES) {
-      const cap = BUGS[type].cap;
+    const meshKeys = [...BUG_TYPES, 'leafcutter_bare'];
+    for (const type of meshKeys) {
+      const srcType = type === 'leafcutter_bare' ? 'leafcutter' : type;
+      const cap = BUGS[srcType].cap;
       const geo = geos[type].clone();
       const anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 2), 2);
       const fx = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4);
@@ -41,6 +43,7 @@ export class BugManager {
       scene.add(mesh);
       this.meshes[type] = { mesh, anim, fx, cap };
     }
+    this.meshKeys = meshKeys;
     this.bugs = [];
     this.time = 0;
     this.aliveCount = 0;
@@ -51,7 +54,7 @@ export class BugManager {
   clear() {
     this.bugs.length = 0;
     this.aliveCount = 0;
-    for (const t of BUG_TYPES) this.meshes[t].mesh.count = 0;
+    for (const t of this.meshKeys) this.meshes[t].mesh.count = 0;
   }
 
   get bosses() { return this.bugs.filter((b) => b.def.boss && b.state !== 'dead'); }
@@ -85,6 +88,8 @@ export class BugManager {
       spawnT: 3.0, abilityT: 2.5 + Math.random() * 1.5, dashT: 0,
       healPulseT: 2.0 + Math.random(),
       parryCharges: def.parry || 0,
+      leafShield: (def.leafShield || 0) * (opts.hpMul || 1),
+      eatElapsed: 0,
       curledT: 0, enrageT: 0, rallyT: 0,
       poisonT: 0, poisonDps: 0, poisonSlow: 1,
       burnT: 0, drownT: 0,
@@ -175,6 +180,23 @@ export class BugManager {
     if (opts.fire && b.def.fireImmune) return 'immune';
     let effDmg = dmg;
     if (b.def.curlArmor && b.curledT > 0 && !opts.ignoreArmor) effDmg *= 0.45;
+    if (b.leafShield > 0) {
+      b.leafShield -= effDmg;
+      if (b.leafShield <= 0) {
+        b.leafShield = 0;
+        this.game.particles?.burst(b.x, b.z, {
+          count: 10,
+          colors: ['#4e8f2c', '#6db83b', '#35661d'],
+          speed: 3.6,
+          up: 3.2,
+          size: 0.11,
+        });
+        if (!opts.dot) this.game.audio?.armor();
+      } else {
+        if (!opts.dot) b.flash = Math.max(b.flash, 0.7);
+      }
+      return 'hit';
+    }
     b.hp -= effDmg;
     if (b.hp <= 0) {
       this.kill(b, { burned: !!opts.fire, drowned: !!opts.drown });
@@ -234,7 +256,8 @@ export class BugManager {
   shock(x, z, r0, r1, stun) {
     let n = 0;
     for (const b of this.bugs) {
-      if (b.state === 'dead' || b.def.shielded) continue;
+      const isShielded = b.type === 'leafcutter' ? b.leafShield > 0 : b.def.shielded;
+      if (b.state === 'dead' || isShielded) continue;
       if (b.def.flying && b.y > 1.5) continue;
       const dx = b.x - x, dz = b.z - z;
       const d = Math.hypot(dx, dz);
@@ -824,6 +847,9 @@ export class BugManager {
     if (b.enrageT > 0) speed *= 1.5;
     if (b.rallyT > 0) speed *= 1.35;
     if (b.dashT > 0) speed *= 2.8;
+    if (ctx.rainActive && b.state !== 'flee') {
+      speed *= def.boss ? 0.85 : 0.75;
+    }
     if (ctx.chillMult !== undefined && ctx.chillMult < 1 && b.state !== 'flee') {
       speed *= ctx.chillMult;
     }
@@ -868,7 +894,7 @@ export class BugManager {
           if (d < z.radius + b.def.radius * 0.35) {
             inPuddle = true;
             puddleDrownTime = z.drownTime || 2.6;
-            speed *= (def.boss || def.climbImmune) ? 0.55 : z.slow;
+            speed *= (def.boss || def.climbImmune) ? 0.42 : z.slow;
           }
         }
       }
@@ -908,9 +934,21 @@ export class BugManager {
           }
         }
       } else if (b.drownT >= puddleDrownTime) {
-        this.kill(b, { drowned: true });
-        ctx.onDotKill && ctx.onDotKill(b, 'drown');
-        return;
+        if (b.leafShield > 0) {
+          b.leafShield = 0;
+          b.drownT = puddleDrownTime * 0.4;
+          this.game.particles?.burst(b.x, b.z, {
+            count: 10,
+            colors: ['#4e8f2c', '#6db83b', '#35661d'],
+            speed: 3.6,
+            up: 3.2,
+            size: 0.11,
+          });
+        } else {
+          this.kill(b, { drowned: true });
+          ctx.onDotKill && ctx.onDotKill(b, 'drown');
+          return;
+        }
       }
     } else {
       b.drownT = Math.max(0, b.drownT - dt * 1.4);
@@ -1044,6 +1082,13 @@ export class BugManager {
               b.biteT = def.biteInterval * (0.85 + Math.random() * 0.3);
               ctx.onBite && ctx.onBite(b, def.bite * ctx.eatMult, b.eatAngle);
             }
+            if (ctx.demoMode) {
+              b.eatElapsed += dt;
+              if (b.eatElapsed >= 9.0) {
+                b.state = 'gone';
+                return;
+              }
+            }
             this._resolveSolidCollisions(b, ctx);
             return;
           }
@@ -1149,13 +1194,14 @@ export class BugManager {
 
   render(frozen) {
     const counts = {};
-    for (const t of BUG_TYPES) counts[t] = 0;
+    for (const t of this.meshKeys) counts[t] = 0;
     for (const b of this.bugs) {
-      const M = this.meshes[b.type];
+      const meshKey = (b.type === 'leafcutter' && b.leafShield <= 0) ? 'leafcutter_bare' : b.type;
+      const M = this.meshes[meshKey];
       if (!M) continue;
-      const i = counts[b.type];
+      const i = counts[meshKey];
       if (i >= M.cap) continue;
-      counts[b.type]++;
+      counts[meshKey]++;
       const s = b.def.scale;
       let y = b.y;
       _q.setFromAxisAngle(UP, -b.heading + (b.state === 'dead' ? b.rot : 0));
@@ -1188,7 +1234,7 @@ export class BugManager {
       M.fx.array[i * 4 + 2] = b.state === 'dead' ? (b.burned ? 1.0 : 0.55) : (b.burnT > 0 ? 0.75 : 0);
       M.fx.array[i * 4 + 3] = b.state !== 'dead' && b.poisonT > 0 ? 1 : 0;
     }
-    for (const t of BUG_TYPES) {
+    for (const t of this.meshKeys) {
       const M = this.meshes[t];
       M.mesh.count = counts[t];
       M.mesh.instanceMatrix.needsUpdate = true;

@@ -39,6 +39,8 @@ export class Game {
     this.selectedDefense = 'stick';
     this._levelStartDefenses = [];
     this._pendingBuildPalette = null;
+    this._revivedThisLevel = false;
+    this._pendingGameOverReset = false;
     this.squashedCount = 0;
     this.levelCrumbs = 0;
     this.streak = 0;
@@ -112,14 +114,25 @@ export class Game {
           this.audio.unlock();
           this.hand.slam(this._target.x, this._target.z);
         } else {
-          const match = POWERUP_TYPES.find((t) => POWERUPS[t].key.toLowerCase() === e.key.toLowerCase());
-          if (match) this.usePowerUp(match);
+          let key = null;
+          if (/^(Digit|Numpad)([0-9])$/.test(e.code)) {
+            key = RegExp.$2;
+          } else if (e.code === 'Minus' || e.key === '-') {
+            key = '-';
+          } else if (e.code === 'Equal' || e.key === '=') {
+            key = '=';
+          }
+          if (key) {
+            const match = this.powerUps.getTypeForHotkey(key);
+            if (match) this.usePowerUp(match);
+          }
         }
       }
     });
   }
 
   _enterMenuDemo() {
+    this._commitPendingGameOverReset();
     this.state = 'menu';
     this.currentLevel = DEMO;
     this._pendingBuildPalette = null;
@@ -147,7 +160,37 @@ export class Game {
     this._enterMenuDemo();
   }
 
+  _commitPendingGameOverReset() {
+    if (!this._pendingGameOverReset) return;
+    this._pendingGameOverReset = false;
+    this.save.fullGameOverReset();
+    this.score = 0;
+    this.bestRunStreak = 0;
+    this.stats = computeStats(this.save.data.upgrades);
+    this.defenses.clear();
+    this.pendingNextLevel = 1;
+  }
+
+  tryRewardedRevive() {
+    if (this._revivedThisLevel) return false;
+    this._pendingGameOverReset = false;
+    this._revivedThisLevel = true;
+    const levelId = this.currentLevel?.id || 1;
+    this.save.saveRunState({
+      runLevel: levelId,
+      lives: 3,
+      donutSegments: null,
+      defenses: this._levelStartDefenses || [],
+      runScore: this.score,
+      bestStreak: this.bestRunStreak,
+    });
+    this.startLevel(levelId, { preserveRevive: true });
+    this.ui.showTip('💖 REVIVED! All 3 Lives & Full Donut restored — crush the swarm!');
+    return true;
+  }
+
   startNewRun() {
+    this._pendingGameOverReset = false;
     this.save.resetRun();
     this.score = 0;
     this.streak = 0;
@@ -155,6 +198,7 @@ export class Game {
   }
 
   startLevel(id, opts = {}) {
+    this._commitPendingGameOverReset();
     const isChristmas = id === 'christmas';
     const isEndless = id === 'endless' || isChristmas;
     const lvl = isChristmas ? CHRISTMAS_ENDLESS : isEndless ? ENDLESS : (LEVELS.find((l) => l.id === id) || LEVELS[0]);
@@ -164,6 +208,7 @@ export class Game {
     this.levelCrumbs = 0;
     this.streak = 0;
     this.levelBestStreak = 0;
+    if (!opts.preserveRevive) this._revivedThisLevel = false;
     if (opts.freshRun) {
       this.score = 0;
       if (!isEndless) {
@@ -553,7 +598,8 @@ export class Game {
       size: mega ? 0.16 : 0.09,
     });
 
-    if (Math.hypot(x, z) < DONUT_R + DONUT_T + radius * 0.6) {
+    const hitDonut = Math.hypot(x, z) < DONUT_R + DONUT_T + radius * 0.6;
+    if (hitDonut) {
       this.donut.impact();
       const tapCoins = this.stats.donutTapCoins || 1;
       this.save.addCrumbs(tapCoins);
@@ -583,6 +629,13 @@ export class Game {
           isChristmas ? '+8% COOKIE HP!' : '+8% DONUT HP!',
           '#ff7eb0',
         );
+      } else if (!this.powerUps.hasActiveSpell() && this.powerUps.activate(pk.type)) {
+        this.particles.burst(pk.x, pk.z, { count: 14, color: pk.color, speed: 5, up: 4.5, size: 0.12 });
+        this.ui.spawnWorldFloat(
+          this.stage.worldToScreen(new THREE.Vector3(pk.x, 0.8, pk.z)),
+          `${POWERUPS[pk.type].name.toUpperCase()}!`,
+          pk.color,
+        );
       } else {
         this.audio.pickup();
         this.particles.burst(pk.x, pk.z, { count: 14, color: pk.color, speed: 5, up: 4.5, size: 0.12 });
@@ -602,9 +655,28 @@ export class Game {
       this.rings.spawn(x, z, radius + this.stats.shockRange, '#ffd56b', 0.35);
     }
 
+    const hitDefense = this.defenses.list.some(
+      (df) => Math.hypot(df.x - x, df.z - z) <= radius + (df.def?.radius || 0.7),
+    );
+    const hitObstacle = (this.env?.getObstacles?.() || []).some(
+      (o) => Math.hypot(o.x - x, o.z - z) <= radius + (o.radius || 0.5),
+    );
+    const hitGadget =
+      (this.powerUps.decoyPos && Math.hypot(this.powerUps.decoyPos.x - x, this.powerUps.decoyPos.z - z) <= radius + 0.5) ||
+      (this.powerUps.zapPos && Math.hypot(this.powerUps.zapPos.x - x, this.powerUps.zapPos.z - z) <= radius + 0.5);
+
     // Accuracy Streak evaluation (per level run)
     const hitBug = res.killed.length > 0 || res.hit.length > 0;
-    const hitSomethingElse = picked.length > 0 || giftsHit || res.dodged.length > 0 || res.missed.length > 0 || res.parried.length > 0;
+    const hitSomethingElse =
+      hitDonut ||
+      picked.length > 0 ||
+      giftsHit ||
+      res.dodged.length > 0 ||
+      res.missed.length > 0 ||
+      res.parried.length > 0 ||
+      hitDefense ||
+      hitObstacle ||
+      hitGadget;
     if (hitBug) {
       this.streak++;
       if (this.streak > this.levelBestStreak) this.levelBestStreak = this.streak;
@@ -790,17 +862,23 @@ export class Game {
         newBest: false,
       });
     } else {
-      // Out of all 3 lives -> True Game Over: reset everything except High Score & audio mute
+      // Out of all 3 lives -> Offer revive if not yet used, otherwise reset everything except High Score & audio mute
       const highScore = this.save.data.bestScore || 0;
-      this.save.fullGameOverReset();
-      this.score = 0;
-      this.bestRunStreak = 0;
-      this.stats = computeStats(this.save.data.upgrades);
-      this.defenses.clear();
-      this.pendingNextLevel = 1;
+      const canRevive = !this._revivedThisLevel;
+      if (canRevive) {
+        this._pendingGameOverReset = true;
+      } else {
+        this.save.fullGameOverReset();
+        this.score = 0;
+        this.bestRunStreak = 0;
+        this.stats = computeStats(this.save.data.upgrades);
+        this.defenses.clear();
+        this.pendingNextLevel = 1;
+      }
       this.ui.showResult({
         won: false,
         gameOver: true,
+        canRevive,
         livesLeft: 0,
         levelId: this.currentLevel.id,
         stars: 0,
@@ -848,6 +926,8 @@ export class Game {
         zapper: this.powerUps.zapTimer > 0 ? this.powerUps.zapPos : null,
         gifts: isChristmas ? this.winterFX.gifts : [],
         chillMult: isChristmas ? this.winterFX.chillFactor : 1,
+        rainActive: isPlaying && this.powerUps.rainTimer > 0,
+        demoMode: !isPlaying,
         eatMult: isPlaying ? this.stats.eatMult : 0.4,
         zones: isPlaying ? this.powerUps.zones : [],
         defenses: this.defenses,

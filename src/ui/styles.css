@@ -443,8 +443,10 @@ html, body {
   position: absolute;
   top: 4px;
   left: 6px;
-  font-size: 10px;
-  opacity: 0.75;
+  font-size: 11px;
+  font-weight: 800;
+  color: #ffe28a;
+  opacity: 0.95;
 }
 .pu-count {
   position: absolute;
@@ -976,14 +978,18 @@ html, body {
 .shop-name { font-size: 15px; font-weight: 700; }
 .shop-lv { font-size: 12px; color: #b54d14; margin-left: auto; font-weight: 700; }
 .shop-desc { font-size: 12px; color: #6b4325; }
-.pips { display: flex; gap: 3px; }
+.pips { display: flex; gap: 2px; }
 .pip {
   flex: 1;
-  height: 6px;
+  height: 7px;
   border-radius: 3px;
   background: #dfc9ad;
+  border: 1px solid rgba(74, 37, 17, 0.35);
 }
-.pip.filled { background: #f07b18; }
+.pip.filled {
+  background: #4a2511;
+  border-color: #2b1408;
+}
 
 .stats-box {
   background: rgba(117, 70, 36, 0.1);
@@ -1746,12 +1752,13 @@ body.ui-pixel3d .shop-card {
 body.ui-pixel3d .pip {
   height: 9px;
   border-radius: 1px;
-  border: 2px solid #261004;
-  background: #dec29b;
+  border: 2px solid #5a3418;
+  background: #e8d2b0;
 }
 body.ui-pixel3d .pip.filled {
-  background: #ffe86e;
-  box-shadow: inset 0 2px 0 #ffffff;
+  background: #4a2511;
+  border-color: #241005;
+  box-shadow: inset 0 2px 0 #7a4424;
 }
 
 /* Bug Guide */

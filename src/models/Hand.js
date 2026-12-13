@@ -710,8 +710,9 @@ export class Hand {
         this.t = 0;
         this.pos.x = this.slamPoint.x;
         this.pos.z = this.slamPoint.z;
-        if (this.onImpact) this.onImpact(this.slamPoint.x, this.slamPoint.z, this.mega);
+        const wasMega = this.mega;
         this.mega = false;
+        if (this.onImpact) this.onImpact(this.slamPoint.x, this.slamPoint.z, wasMega);
       }
     } else if (this.state === 'hold') {
       this.t += dt;

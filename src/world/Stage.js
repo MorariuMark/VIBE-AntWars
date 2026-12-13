@@ -53,6 +53,7 @@ export class Stage {
     this._ndc = new THREE.Vector2();
 
     window.addEventListener('resize', () => this.resize());
+    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 120));
     this.resize();
   }
 
@@ -81,7 +82,10 @@ export class Stage {
     this.camera.aspect = w / h;
     // fit a play area that scales outward with level zoomFactor
     const zf = this.zoomFactor || 1;
-    const W = 21.5 * zf, D = 14.5 * zf;
+    const portraitT = THREE.MathUtils.clamp((1.15 - this.camera.aspect) / (1.15 - 0.6), 0, 1);
+    const portraitZf = 1 + (zf - 1) * 0.6;
+    const W = THREE.MathUtils.lerp(21.5 * zf, 14.0 * portraitZf, portraitT);
+    const D = 14.5 * zf;
     const vfov = THREE.MathUtils.degToRad(this.camera.fov);
     const tanV = Math.tan(vfov / 2);
     const distV = (D * Math.sin(this.elevation) * 0.5) / tanV + D * 0.5 * Math.cos(this.elevation);

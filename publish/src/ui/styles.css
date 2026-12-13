@@ -1877,8 +1877,8 @@ body.ui-pixel3d.christmas-ui .panel {
     grid-template-columns: 1fr auto;
     grid-template-rows: auto auto auto;
     align-content: start;
-    gap: 6px 8px;
-    padding: 8px 8px 0;
+    gap: 4px 6px;
+    padding: max(6px, env(safe-area-inset-top)) 6px 0;
   }
 
   body.ui-pixel3d .hud-top-left,
@@ -1895,48 +1895,48 @@ body.ui-pixel3d.christmas-ui .panel {
   body.ui-pixel3d .hud-top-left {
     grid-column: 1;
     grid-row: 1;
-    padding: 6px 8px;
-    gap: 4px;
+    padding: 4px 7px;
+    gap: 4px 6px;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
     min-width: 0;
   }
   body.ui-pixel3d .ants-counter {
-    font-size: 14px;
+    font-size: 13px;
     gap: 4px;
   }
   body.ui-pixel3d .lives-badge {
-    font-size: 13px;
-    padding: 2px 5px;
+    font-size: 12px;
+    padding: 1px 4px;
     letter-spacing: 1px;
   }
   body.ui-pixel3d .hud-controls {
-    gap: 6px;
+    gap: 4px;
   }
   body.ui-pixel3d .icon-btn {
-    min-width: 34px;
-    min-height: 34px;
-    font-size: 12px;
-    padding: 4px 8px;
+    min-width: 28px;
+    min-height: 28px;
+    font-size: 11px;
+    padding: 3px 6px;
   }
 
   body.ui-pixel3d .hud-top-right {
     grid-column: 2;
     grid-row: 1;
-    padding: 6px 8px;
-    gap: 3px;
+    padding: 4px 7px;
+    gap: 2px 6px;
     align-items: flex-end;
     min-width: 0;
   }
   body.ui-pixel3d .crumbs-badge {
-    font-size: 14px;
-    padding: 2px 8px;
+    font-size: 13px;
+    padding: 1px 6px;
   }
   body.ui-pixel3d .score-badge,
   body.ui-pixel3d .level-badge {
-    font-size: 11px;
-    padding: 1px 6px;
+    font-size: 10px;
+    padding: 1px 5px;
   }
 
   body.ui-pixel3d .hud-top-center {
@@ -1944,22 +1944,34 @@ body.ui-pixel3d.christmas-ui .panel {
     grid-row: 2;
     min-width: 0;
     width: 100%;
-    padding: 6px 10px 8px;
-    gap: 3px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 10px;
+    gap: 4px 8px;
   }
   body.ui-pixel3d .timer-text {
-    font-size: 22px;
+    font-size: 16px;
+    line-height: 1;
   }
   body.ui-pixel3d .donut-label {
-    font-size: 13px;
+    font-size: 11px;
   }
   body.ui-pixel3d .hp-bar-wrap {
-    width: min(220px, 76vw);
-    height: 13px;
+    flex: 1;
+    min-width: 80px;
+    max-width: 150px;
+    height: 10px;
+  }
+  body.ui-pixel3d .boss-bar-wrap {
+    flex-basis: 100%;
+    margin-top: 2px;
+    padding: 3px 6px 4px;
   }
   body.ui-pixel3d .boss-hp-outer {
     width: min(220px, 72vw);
-    height: 11px;
+    height: 10px;
   }
 
   body.ui-pixel3d .tip-banner {
@@ -1967,8 +1979,8 @@ body.ui-pixel3d.christmas-ui .panel {
     grid-row: 3;
     justify-self: center;
     max-width: 94vw;
-    font-size: 12px;
-    padding: 6px 12px;
+    font-size: 11px;
+    padding: 5px 10px;
     display: none;
   }
   body.ui-pixel3d .tip-banner.show {
@@ -1976,65 +1988,80 @@ body.ui-pixel3d.christmas-ui .panel {
   }
 
   body.ui-pixel3d .powerup-bar {
-    bottom: 8px;
+    bottom: max(6px, env(safe-area-inset-bottom));
     gap: 5px;
     max-width: 96vw;
   }
   body.ui-pixel3d .pu-btn {
-    width: 48px;
-    height: 50px;
-    min-width: 40px;
-    min-height: 40px;
+    width: 44px;
+    height: 46px;
+    min-width: 38px;
+    min-height: 38px;
   }
   body.ui-pixel3d .pu-icon {
-    font-size: 20px;
+    font-size: 18px;
   }
   body.ui-pixel3d .pu-name {
-    font-size: 9px;
+    font-size: 8px;
   }
 
   body.ui-pixel3d .crumb-toasts {
-    bottom: 72px;
-    right: 12px;
+    bottom: 62px;
+    right: 10px;
   }
 
   body.ui-pixel3d .build-top {
-    top: 8px;
-    padding: 6px 10px;
-    gap: 5px 8px;
+    top: max(6px, env(safe-area-inset-top));
+    padding: 5px 8px;
+    gap: 4px 6px;
     width: 96vw;
     max-width: 96vw;
   }
   body.ui-pixel3d .build-title {
-    font-size: 14px;
+    font-size: 13px;
     width: 100%;
+    text-align: center;
   }
   body.ui-pixel3d .build-meta {
-    font-size: 11px;
-    padding: 2px 6px;
+    font-size: 10px;
+    padding: 2px 5px;
   }
   body.ui-pixel3d .build-bottom {
-    bottom: 8px;
-    padding: 8px;
-    gap: 6px;
+    bottom: max(6px, env(safe-area-inset-bottom));
+    padding: 6px 8px;
+    gap: 5px;
     width: 96vw;
     max-width: 96vw;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
   }
   body.ui-pixel3d .def-btn {
-    min-width: 66px;
-    min-height: 48px;
+    flex: 0 0 auto;
+    min-width: 60px;
+    min-height: 44px;
     padding: 4px 6px;
   }
-  body.ui-pixel3d .def-icon { font-size: 17px; }
-  body.ui-pixel3d .def-name { font-size: 10px; }
-  body.ui-pixel3d .def-cost { font-size: 10px; }
+  body.ui-pixel3d .def-icon { font-size: 16px; }
+  body.ui-pixel3d .def-name { font-size: 9px; }
+  body.ui-pixel3d .def-cost { font-size: 9px; }
 
   body.ui-pixel3d .panel {
-    padding: 14px 14px;
+    max-width: calc(100vw - 16px);
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 12px;
+  }
+  body.ui-pixel3d .title-logo {
+    font-size: clamp(26px, 8vw, 38px);
+  }
+  body.ui-pixel3d .btn {
+    padding: 9px 14px;
+    font-size: 15px;
   }
   body.ui-pixel3d .panel-header h2,
   body.ui-pixel3d .panel h2 {
-    font-size: 20px;
+    font-size: 19px;
   }
   body.ui-pixel3d .style-choice-grid {
     grid-template-columns: 1fr;
@@ -2117,6 +2144,152 @@ body.touch-device .pu-key {
   .build-bottom {
     bottom: 8px;
     padding: 6px 10px;
+  }
+}
+
+@media (max-height: 500px) {
+  body.ui-pixel3d .hud-top-left,
+  body.ui-pixel3d .hud-top-center,
+  body.ui-pixel3d .hud-top-right {
+    top: max(6px, env(safe-area-inset-top));
+    padding: 4px 8px;
+    gap: 3px;
+  }
+  body.ui-pixel3d .hud-top-left {
+    left: max(8px, env(safe-area-inset-left));
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: 34vw;
+  }
+  body.ui-pixel3d .hud-top-right {
+    right: max(8px, env(safe-area-inset-right));
+    align-items: flex-end;
+    max-width: 30vw;
+  }
+  body.ui-pixel3d .hud-top-center {
+    min-width: 0;
+    max-width: 34vw;
+    padding: 4px 10px;
+  }
+  body.ui-pixel3d .ants-counter {
+    font-size: 13px;
+  }
+  body.ui-pixel3d .lives-badge {
+    font-size: 12px;
+    padding: 1px 5px;
+    letter-spacing: 1px;
+  }
+  body.ui-pixel3d .hud-controls {
+    gap: 4px;
+  }
+  body.ui-pixel3d .icon-btn {
+    min-width: 28px;
+    min-height: 28px;
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+  body.ui-pixel3d .timer-text {
+    font-size: 18px;
+    line-height: 1;
+  }
+  body.ui-pixel3d .donut-label {
+    font-size: 11px;
+  }
+  body.ui-pixel3d .hp-bar-wrap {
+    width: 130px;
+    max-width: 28vw;
+    height: 10px;
+  }
+  body.ui-pixel3d .boss-hp-outer {
+    width: 130px;
+    max-width: 28vw;
+    height: 9px;
+  }
+  body.ui-pixel3d .crumbs-badge {
+    font-size: 13px;
+    padding: 1px 6px;
+  }
+  body.ui-pixel3d .score-badge,
+  body.ui-pixel3d .level-badge {
+    font-size: 10px;
+    padding: 1px 5px;
+  }
+  body.ui-pixel3d .tip-banner {
+    top: 76px;
+    font-size: 11px;
+    padding: 4px 10px;
+  }
+  body.ui-pixel3d .hud:has(.boss-bar-wrap.active) .tip-banner {
+    top: 116px;
+  }
+  body.ui-pixel3d .powerup-bar {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+  body.ui-pixel3d .pu-btn {
+    width: 44px;
+    height: 46px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+  body.ui-pixel3d .pu-icon {
+    font-size: 18px;
+  }
+  body.ui-pixel3d .pu-name {
+    font-size: 8px;
+  }
+  body.ui-pixel3d .crumb-toasts {
+    bottom: 60px;
+    right: 12px;
+  }
+  body.ui-pixel3d .build-top {
+    top: max(6px, env(safe-area-inset-top));
+    padding: 4px 8px;
+    gap: 4px 8px;
+  }
+  body.ui-pixel3d .build-title {
+    font-size: 13px;
+  }
+  body.ui-pixel3d .build-meta {
+    font-size: 10px;
+    padding: 2px 5px;
+  }
+  body.ui-pixel3d .build-bottom {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    padding: 4px 8px;
+    gap: 5px;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    justify-content: flex-start;
+  }
+  body.ui-pixel3d .def-btn {
+    flex: 0 0 auto;
+    min-width: 58px;
+    min-height: 42px;
+    padding: 3px 6px;
+  }
+  body.ui-pixel3d .def-icon { font-size: 16px; }
+  body.ui-pixel3d .def-name { font-size: 9px; }
+  body.ui-pixel3d .def-cost { font-size: 9px; }
+  body.ui-pixel3d .panel {
+    max-height: 92dvh;
+    overflow-y: auto;
+    padding: 10px 14px;
+  }
+  body.ui-pixel3d .title-logo {
+    font-size: 24px;
+  }
+  body.ui-pixel3d .subtitle {
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+  body.ui-pixel3d .btn-stack {
+    gap: 6px;
+  }
+  body.ui-pixel3d .btn {
+    padding: 6px 12px;
+    font-size: 13px;
   }
 }
 

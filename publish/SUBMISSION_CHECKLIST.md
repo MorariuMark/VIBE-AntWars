@@ -15,7 +15,7 @@ Ready-to-upload CrazyGames archive: `publish/ant-wars-crazygames.zip` (`index.ht
 - **Opt-in Ads:** Midgame breaks gated by a 90s cooldown on level transitions/retries; rewarded ads offered on Win (`2× Crumbs`), Shop (`Free +50% Heal`), and final-life Game Over (`Revive +1 Life`). All ads pause gameplay, mute audio on start, and recover cleanly on `adError` / adblock.
 - **Audio & Focus:** Procedural Web Audio background music (menu, gameplay, boss, Christmas) + SFX; separate Sound & Music toggles; syncs with CrazyGames `muteAudio` setting; auto-pauses and suspends `AudioContext` on tab hide / window blur.
 - **Input & Iframe Safety:** Debug globals and URL cheat params removed; right-click context menu disabled; `Space` and arrow keys prevent page scroll.
-- **Performance & Mobile:** Graphics quality selector (`Auto`, `High`, `Med`, `Low`) + automatic FPS watchdog that steps down quality if FPS dips below ~31 FPS on integrated GPUs/Chromebooks; touch offset aiming and `maxTouchPoints` detection hiding desktop hotkeys only on touch-only devices; responsive layouts down to `907×510` and narrow mobile viewports.
+- **Performance & Mobile:** Graphics quality selector (`Auto`, `High`, `Med`, `Low`) + automatic FPS watchdog that steps down quality if FPS dips below ~31 FPS on integrated GPUs/Chromebooks; exact touch aiming and `maxTouchPoints` detection hiding desktop hotkeys only on touch-only devices; responsive layouts down to `907×510` and narrow mobile viewports (portrait & landscape).
 
 ## 3. Portal Dashboard Settings
 ### CrazyGames Developer Portal

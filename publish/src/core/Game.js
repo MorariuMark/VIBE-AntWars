@@ -85,9 +85,8 @@ export class Game {
   _bindInput() {
     const dom = this.stage.renderer.domElement;
 
-    const updatePointer = (clientX, clientY, isTouch = false) => {
-      const targetY = isTouch ? Math.max(0, clientY - 28) : clientY;
-      const p = this.stage.screenToGround(clientX, targetY);
+    const updatePointer = (clientX, clientY) => {
+      const p = this.stage.screenToGround(clientX, clientY);
       if (!p) return null;
       const B = this.stage.bounds;
       p.x = THREE.MathUtils.clamp(p.x, B.minX + 0.5, B.maxX - 0.5);
@@ -107,7 +106,7 @@ export class Game {
     dom.addEventListener('pointermove', (e) => {
       if (this._adActive) return;
       if (this.state === 'playing' || this.state === 'build') {
-        updatePointer(e.clientX, e.clientY, e.pointerType === 'touch');
+        updatePointer(e.clientX, e.clientY);
       }
     });
 
@@ -115,10 +114,10 @@ export class Game {
       if (this._adActive) return;
       this.audio.unlock();
       if (this.state === 'playing') {
-        const p = updatePointer(e.clientX, e.clientY, e.pointerType === 'touch') || this._target;
+        const p = updatePointer(e.clientX, e.clientY) || this._target;
         this.hand.slam(p.x, p.z);
       } else if (this.state === 'build') {
-        const p = updatePointer(e.clientX, e.clientY, e.pointerType === 'touch') || this._target;
+        const p = updatePointer(e.clientX, e.clientY) || this._target;
         this._handleBuildClick(p.x, p.z);
       }
     });

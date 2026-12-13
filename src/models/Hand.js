@@ -218,8 +218,8 @@ function buildHandGeometry() {
   const botY = [-0.24, -0.27, -0.26, -0.32, -0.31, -0.33, -0.31, -0.28];
 
   const stations = [
-    { z: -9.0, sx: 1.18, sy: 2.55, oy: 0.20, ao: 0.96 }, // bold upper forearm
-    { z: -4.4, sx: 0.95, sy: 1.95, oy: 0.14, ao: 0.95 }, // mid forearm
+    { z: -2.05, sx: 0.72, sy: 1.15, oy: 0.07, ao: 0.86 }, // rounded tapered end cap above wrist
+    { z: -1.65, sx: 0.87, sy: 1.42, oy: 0.08, ao: 0.94 }, // short forearm just above wrist
     { z: -0.2, sx: 0.82, sy: 1.28, oy: 0.06, ao: 0.92 }, // wrist
     { z: 0.55, sx: 0.95, sy: 1.38, oy: 0.04, ao: 0.96 }, // heel of hand
     { z: 1.25, sx: 1.05, sy: 1.42, oy: 0.02, ao: 1.00 }, // broad dorsal palm

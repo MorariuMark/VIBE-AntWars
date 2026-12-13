@@ -132,6 +132,19 @@ export const ENDLESS = {
   tip: 'Survive as long as you can. Stronger bugs and new bosses unlock as time climbs!',
 };
 
+export const CHRISTMAS_ENDLESS = {
+  id: 'christmas',
+  name: 'Winter Cookie Siege',
+  duration: Infinity,
+  rate: [1.1, 1.1],
+  mix: { ant: 4, fire: 2 },
+  theme: 'winter',
+  blanket: 'christmas',
+  frosting: 'cookies',
+  isChristmas: true,
+  tip: '🎄 Defend Santa\'s Cookies! Smash Gift Boxes for holiday bonuses & watch for Blizzard Gusts!',
+};
+
 export const DEMO = {
   id: 'demo', name: 'Demo', duration: Infinity, rate: [1.6, 1.6],
   mix: { ant: 4, fire: 2, sugar: 0.8, soldier: 0.4, leafcutter: 0.3, hopper: 0.2, mantis: 0.15 }, theme: 'day', blanket: 'beige', frosting: 'pink',

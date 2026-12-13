@@ -4,6 +4,7 @@ const THEMES = {
   day: { bg: '#8fcf6a', hemiSky: '#fff6e5', hemiGround: '#6f9a55', hemi: 1.15, sun: '#fff0d2', sunI: 2.4, lamp: 0 },
   sunset: { bg: '#a9b85a', hemiSky: '#ffd9b0', hemiGround: '#7a6a50', hemi: 1.0, sun: '#ffb070', sunI: 2.3, lamp: 0 },
   night: { bg: '#1c2a3a', hemiSky: '#6f86c9', hemiGround: '#1d2533', hemi: 0.55, sun: '#a9c0ff', sunI: 0.9, lamp: 28 },
+  winter: { bg: '#1b2d47', hemiSky: '#cfe8ff', hemiGround: '#88a4c4', hemi: 0.95, sun: '#dceeff', sunI: 1.45, lamp: 24 },
 };
 
 export class Stage {

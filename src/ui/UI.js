@@ -24,14 +24,17 @@ export class UI {
     this.game = game;
     this.activeModal = 'menu';
     this.shopReturnTo = 'menu';
+    this.settingsReturnTo = 'menu';
     this.shopTab = 'core'; // core | spells
     this._renderSkeleton();
+    this.applyUiStyle();
   }
 
   _renderSkeleton() {
     this.root.innerHTML = `
       <div class="freeze-vignette" id="freeze-vignette"></div>
       <div class="rain-vignette" id="rain-vignette"></div>
+      <div class="snow-vignette" id="snow-vignette"></div>
       <div class="world-float-layer" id="world-floats"></div>
       <div class="streak-pop-layer" id="streak-pop-layer"></div>
 
@@ -128,9 +131,11 @@ export class UI {
             <button class="btn" id="menu-levels">Level Select</button>
             <button class="btn green" id="menu-shop">Upgrades & Heal (<span id="menu-crumbs">0</span> 🍪)</button>
             <button class="btn secondary" id="menu-endless" disabled>Endless Swarm (Beat Lv.5)</button>
+            <button class="btn christmas" id="menu-christmas">🎄 Christmas Endless</button>
           </div>
           <div class="btn-row">
             <button class="btn sm" id="menu-guide">📖 Bug Guide</button>
+            <button class="btn sm blue" id="menu-settings">⚙️ Settings</button>
             <button class="btn sm secondary" id="menu-mute">🔊 Sound: ON</button>
             <button class="btn sm danger" id="menu-reset">🗑️ Reset All</button>
           </div>
@@ -193,8 +198,44 @@ export class UI {
           <p class="subtitle" id="pause-subtitle">Take a breather!</p>
           <div class="btn-stack">
             <button class="btn green" id="pause-resume">Resume</button>
+            <button class="btn blue" id="pause-settings">⚙️ Settings</button>
             <button class="btn" id="pause-restart">Restart Level</button>
             <button class="btn secondary" id="pause-menu">Main Menu</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-backdrop" id="modal-settings">
+        <div class="panel compact settings-panel">
+          <div class="panel-header">
+            <h2>⚙️ Settings</h2>
+            <div class="crumbs-pill" id="settings-style-badge">3D Pixel-Art</div>
+          </div>
+          <p class="subtitle">Choose your visual style & audio preferences.</p>
+
+          <div class="settings-section">
+            <div class="settings-label">Interface Theme</div>
+            <div class="style-choice-grid">
+              <button class="style-card active" id="settings-ui-pixel3d" type="button" aria-pressed="true">
+                <span class="style-card-badge">DEFAULT</span>
+                <span class="style-card-title">🧱 3D Pixel-Art UI</span>
+                <span class="style-card-desc">Chunky extruded pixel panels &amp; bold arcade pop.</span>
+              </button>
+              <button class="style-card" id="settings-ui-classic" type="button" aria-pressed="false">
+                <span class="style-card-badge">RETRO</span>
+                <span class="style-card-title">🪵 Classic UI</span>
+                <span class="style-card-desc">Original rounded parchment &amp; glass picnic interface.</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="settings-section">
+            <div class="settings-label">Audio</div>
+            <button class="btn secondary settings-mute-btn" id="settings-mute" type="button">🔊 Sound: ON</button>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn green" id="settings-back" type="button">Back</button>
           </div>
         </div>
       </div>
@@ -217,6 +258,7 @@ export class UI {
     this.el = {
       freeze: this.root.querySelector('#freeze-vignette'),
       rain: this.root.querySelector('#rain-vignette'),
+      snow: this.root.querySelector('#snow-vignette'),
       worldFloats: this.root.querySelector('#world-floats'),
       streakLayer: this.root.querySelector('#streak-pop-layer'),
       hud: this.root.querySelector('#hud'),
@@ -241,6 +283,7 @@ export class UI {
         shop: this.root.querySelector('#modal-shop'),
         pause: this.root.querySelector('#modal-pause'),
         result: this.root.querySelector('#modal-result'),
+        settings: this.root.querySelector('#modal-settings'),
       },
     };
 
@@ -273,7 +316,9 @@ export class UI {
     click('#menu-levels', () => this.showModal('levels'));
     click('#menu-shop', () => { this.shopReturnTo = 'menu'; this.showModal('shop'); });
     click('#menu-endless', () => g.startLevel('endless'));
+    click('#menu-christmas', () => g.startLevel('christmas'));
     click('#menu-guide', () => this.showModal('guide'));
+    click('#menu-settings', () => { this.settingsReturnTo = 'menu'; this.showModal('settings'); });
     click('#menu-mute', () => { g.save.toggleMute(); this.refreshMenu(); this.refreshMute(); });
     {
       const resetBtn = this.root.querySelector('#menu-reset');
@@ -325,8 +370,35 @@ export class UI {
     click('#btn-mute', () => { g.save.toggleMute(); this.refreshMute(); this.refreshMenu(); });
 
     click('#pause-resume', () => g.togglePause());
+    click('#pause-settings', () => { this.settingsReturnTo = 'pause'; this.showModal('settings'); });
     click('#pause-restart', () => g.restartLevel());
     click('#pause-menu', () => g.goToMenu());
+
+    click('#settings-ui-pixel3d', () => {
+      g.save.setUiStyle('pixel3d');
+      this.applyUiStyle();
+      this.refreshSettings();
+    });
+    click('#settings-ui-classic', () => {
+      g.save.setUiStyle('classic');
+      this.applyUiStyle();
+      this.refreshSettings();
+    });
+    click('#settings-mute', () => {
+      g.save.toggleMute();
+      this.refreshMute();
+      this.refreshMenu();
+      this.refreshSettings();
+    });
+    click('#settings-back', () => this.showModal(this.settingsReturnTo || 'menu'));
+
+    window.addEventListener('keydown', (e) => {
+      if (this.activeModal === 'settings' && (e.key === 'Escape' || e.key === 'p' || e.key === 'P')) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.showModal(this.settingsReturnTo || 'menu');
+      }
+    }, true);
 
     click('#build-shop', () => { this.shopReturnTo = 'build'; this.showModal('shop'); });
     click('#build-start', () => g.startLevel(g.pendingNextLevel));
@@ -357,6 +429,43 @@ export class UI {
     this.el.buildBar.classList.toggle('active', visible);
   }
 
+  setChristmasMode(active) {
+    document.body.classList.toggle('christmas-ui', !!active);
+    if (!this.el.snow) return;
+    this.el.snow.classList.toggle('active', !!active);
+    if (!active) this.el.snow.classList.remove('blizzard');
+  }
+
+  applyUiStyle() {
+    const style = this.game?.save?.data?.uiStyle === 'classic' ? 'classic' : 'pixel3d';
+    document.body.classList.toggle('ui-pixel3d', style === 'pixel3d');
+    document.body.classList.toggle('ui-classic', style === 'classic');
+    this.refreshSettings();
+  }
+
+  refreshSettings() {
+    const style = this.game?.save?.data?.uiStyle === 'classic' ? 'classic' : 'pixel3d';
+    const pxBtn = this.root.querySelector('#settings-ui-pixel3d');
+    const clBtn = this.root.querySelector('#settings-ui-classic');
+    const badge = this.root.querySelector('#settings-style-badge');
+    const muteBtn = this.root.querySelector('#settings-mute');
+    if (pxBtn) {
+      pxBtn.classList.toggle('active', style === 'pixel3d');
+      pxBtn.setAttribute('aria-pressed', style === 'pixel3d' ? 'true' : 'false');
+    }
+    if (clBtn) {
+      clBtn.classList.toggle('active', style === 'classic');
+      clBtn.setAttribute('aria-pressed', style === 'classic' ? 'true' : 'false');
+    }
+    if (badge) {
+      badge.textContent = style === 'pixel3d' ? '3D Pixel-Art' : 'Classic UI';
+    }
+    if (muteBtn) {
+      const muted = !!this.game?.save?.data?.muted;
+      muteBtn.textContent = muted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
+    }
+  }
+
   showModal(name) {
     this.activeModal = name;
     for (const [k, m] of Object.entries(this.el.modals)) {
@@ -366,15 +475,19 @@ export class UI {
     if (name === 'guide') this.refreshGuide();
     if (name === 'levels') this.refreshLevels();
     if (name === 'shop') this.refreshShop();
+    if (name === 'settings') this.refreshSettings();
   }
 
   refreshMute() {
     const muted = this.game.save.data.muted;
     this.root.querySelector('#btn-mute').textContent = muted ? '🔇' : '🔊';
     this.root.querySelector('#menu-mute').textContent = muted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
+    const settingsMute = this.root.querySelector('#settings-mute');
+    if (settingsMute) settingsMute.textContent = muted ? '🔇 Sound: OFF' : '🔊 Sound: ON';
   }
 
   refreshMenu() {
+    this.applyUiStyle();
     const d = this.game.save.data;
     const runLv = d.runLevel || 1;
     const lives = d.lives ?? 3;
@@ -395,6 +508,13 @@ export class UI {
     endBtn.textContent = endlessUnlocked
       ? `Endless Swarm${d.endlessBest ? ` (Best ${formatTime(d.endlessBest)})` : ''}`
       : 'Endless Swarm (Beat Lv.5)';
+
+    const xmasBtn = this.root.querySelector('#menu-christmas');
+    if (xmasBtn) {
+      xmasBtn.textContent = d.christmasBest
+        ? `🎄 Christmas Endless (Best ${formatTime(d.christmasBest)})`
+        : '🎄 Christmas Endless';
+    }
     this.refreshMute();
   }
 
@@ -479,6 +599,21 @@ export class UI {
       this.game.startLevel('endless');
     });
     grid.appendChild(eCard);
+
+    const xCard = document.createElement('button');
+    xCard.className = 'level-card christmas';
+    xCard.innerHTML = `
+      <div>
+        <div class="lvl-num">🎄 Winter Cookie Siege</div>
+        <div class="lvl-name">Separate Christmas Endless — Snow, Blizzards & Santa's Gifts!</div>
+      </div>
+      <div class="lvl-stars">${d.christmasBest ? `Best: ${formatTime(d.christmasBest)}` : '❄️ Play Now'}</div>
+    `;
+    xCard.addEventListener('click', () => {
+      this.game.audio.click();
+      this.game.startLevel('christmas');
+    });
+    grid.appendChild(xCard);
   }
 
   refreshShop() {
@@ -547,7 +682,7 @@ export class UI {
     this._tipTimer = setTimeout(() => this.el.tip.classList.remove('show'), 6000);
   }
 
-  updateHUD({ ants, timeSec, isEndless, donutFraction, crumbs, lives = 3, score, levelName, powerUps, handMega, bosses }) {
+  updateHUD({ ants, timeSec, isEndless, isChristmas = false, blizzardActive = false, donutFraction, crumbs, lives = 3, score, levelName, powerUps, handMega, bosses }) {
     this.el.ants.textContent = `ANTS: ${ants}`;
     if (this.el.lives) {
       this.el.lives.style.display = isEndless ? 'none' : 'block';
@@ -555,15 +690,19 @@ export class UI {
     }
     this.el.timer.textContent = formatTime(timeSec);
     const pct = Math.max(0, Math.round(donutFraction * 100));
-    this.el.donutPct.textContent = `DONUT: ${pct}%`;
+    this.el.donutPct.textContent = isChristmas ? `🍪 COOKIES: ${pct}%` : `DONUT: ${pct}%`;
     this.el.hpBar.style.width = `${pct}%`;
     this.el.hpBar.classList.toggle('low', pct <= 25);
     this.el.crumbs.textContent = crumbs;
     this.el.score.textContent = `Score: ${score}`;
-    this.el.level.textContent = isEndless ? 'Endless Swarm' : levelName;
+    this.el.level.textContent = isChristmas ? '🎄 Winter Siege' : isEndless ? 'Endless Swarm' : levelName;
 
     this.el.freeze.classList.toggle('active', powerUps.frozen > 0);
     this.el.rain.classList.toggle('active', powerUps.rainTimer > 0);
+    if (this.el.snow) {
+      this.el.snow.classList.toggle('active', isChristmas);
+      this.el.snow.classList.toggle('blizzard', isChristmas && blizzardActive);
+    }
 
     for (const t of POWERUP_TYPES) {
       const cnt = powerUps.inventory[t] || 0;
@@ -688,6 +827,12 @@ export class UI {
       title.textContent = levelId === maxLv ? 'Feast Saved! 🏆' : `Level ${levelId} Cleared!`;
       starEl.textContent = '⭐'.repeat(stars) + '☆'.repeat(3 - stars);
       msg.textContent = `Score: ${score} · Best Streak: ${bestStreak}x — Donut damage carries over!`;
+    } else if (levelId === 'christmas') {
+      title.textContent = "Santa's Cookies Eaten! 🎄";
+      starEl.textContent = newBest ? '🏆 NEW WINTER BEST!' : '🎄❄️';
+      msg.textContent = `You defended the cookies for ${formatTime(timeSurvived)}! Score: ${score}`;
+      const donutLbl = this.root.querySelector('#res-donut')?.parentElement?.querySelector('.stat-lbl');
+      if (donutLbl) donutLbl.textContent = 'Cookies Left';
     } else if (levelId === 'endless') {
       title.textContent = 'Swarm Overwhelmed!';
       starEl.textContent = newBest ? '🏆 NEW BEST!' : '♾️';
@@ -714,6 +859,10 @@ export class UI {
       actions.appendChild(b);
     };
 
+    if (levelId !== 'christmas') {
+      const donutLbl = this.root.querySelector('#res-donut')?.parentElement?.querySelector('.stat-lbl');
+      if (donutLbl) donutLbl.textContent = 'Donut Left';
+    }
     if (won && typeof levelId === 'number' && levelId < maxLv) {
       addBtn(`Prepare Defenses (Lv.${levelId + 1})`, 'blue', () => this.game.enterBuildMode(levelId + 1));
       addBtn(`Next: Level ${levelId + 1}`, 'green', () => this.game.startLevel(levelId + 1));
@@ -723,8 +872,8 @@ export class UI {
       addBtn('Start New Run', 'green', () => this.game.startNewRun());
       addBtn('Shop', 'pink', () => { this.shopReturnTo = 'result'; this.showModal('shop'); });
       addBtn('Menu', 'secondary', () => this.game.goToMenu());
-    } else if (levelId === 'endless') {
-      addBtn('Play Again', 'green', () => this.game.restartLevel());
+    } else if (levelId === 'endless' || levelId === 'christmas') {
+      addBtn('Play Again', levelId === 'christmas' ? 'christmas' : 'green', () => this.game.restartLevel());
       addBtn('Shop', 'pink', () => { this.shopReturnTo = 'result'; this.showModal('shop'); });
       addBtn('Menu', 'secondary', () => this.game.goToMenu());
     } else if (gameOver) {

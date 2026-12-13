@@ -72,6 +72,8 @@ export class PowerUps {
     this.decoyTimer = 0;
     this.decoyPos = null;
     this.decoyRange = 6.5;
+    this.decoyRadius = 0.42;
+    this.decoyTopY = 0.56;
 
     // Active hand-tool spells: fire | lemon | blade | salt | vacuum
     this.activeTool = null;
@@ -93,9 +95,13 @@ export class PowerUps {
     this.zapTick = 0;
     this.zapPos = null;
     this.zapBoltTimer = 0;
+    this.zapRadius = 0.40;
+    this.zapTopY = 0.90;
 
     // Protective Glass Dome over donut
     this.domeTimer = 0;
+    this.domeRadius = 2.45;
+    this.domeTopY = 2.5;
 
     // Ground zones: acid pools (lemon), water puddles (rain), salt lines (salt)
     this.zones = [];
@@ -425,11 +431,19 @@ export class PowerUps {
     } else if (type === 'freeze') {
       this.frozen = sp.freezeDur;
     } else if (type === 'decoy') {
-      const ang = Math.random() * Math.PI * 2;
-      const r = 4.2 + Math.random() * 1.4;
-      const x = Math.cos(ang) * r * 1.25;
-      const z = Math.sin(ang) * r * 0.85;
-      this.decoyPos = { x, z };
+      const obstacles = this.game.env ? this.game.env.getObstacles() : [];
+      const defs = this.game.defenses ? this.game.defenses.list : [];
+      let x = 0, z = 0;
+      for (let t = 0; t < 16; t++) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = 4.2 + Math.random() * 1.4;
+        x = Math.cos(ang) * r * 1.25;
+        z = Math.sin(ang) * r * 0.85;
+        const hitObs = obstacles.some((o) => Math.hypot(x - o.x, z - o.z) < (o.radius || 0.4) + 0.6);
+        const hitDef = defs.some((d) => Math.hypot(x - d.x, z - d.z) < (d.def?.radius || 0.7) + 0.6);
+        if (!hitObs && !hitDef) break;
+      }
+      this.decoyPos = { x, z, radius: this.decoyRadius, topY: this.decoyTopY };
       this.decoyTimer = sp.decoyDur;
       this.decoyRange = sp.decoyRange;
       this.decoyGroup.position.set(x, 0, z);
@@ -467,7 +481,7 @@ export class PowerUps {
         zx = Math.cos(a) * 3.0;
         zz = Math.sin(a) * 3.0;
       }
-      this.zapPos = { x: zx, z: zz };
+      this.zapPos = { x: zx, z: zz, radius: this.zapRadius, topY: this.zapTopY };
       this.zapTimer = sp.zapDur;
       this.zapTick = 0.1;
       this.zapperGroup.position.set(zx, 0, zz);

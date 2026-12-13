@@ -8,9 +8,12 @@ const DEFAULT_DATA = () => ({
   stars: {},
   upgrades: {},
   endlessBest: 0,
+  christmasBest: 0,
+  christmasBestScore: 0,
   bestScore: 0,
   bestStreak: 0,
   muted: false,
+  uiStyle: 'pixel3d',
   // Persistent campaign run state
   runLevel: 1,
   lives: 3,
@@ -33,6 +36,7 @@ export class Save {
       return {
         ...DEFAULT_DATA(),
         ...parsed,
+        uiStyle: parsed.uiStyle === 'classic' ? 'classic' : 'pixel3d',
         lives: typeof parsed.lives === 'number' && parsed.lives >= 1 ? Math.min(3, Math.floor(parsed.lives)) : 3,
         stars: { ...(parsed.stars || {}) },
         upgrades: { ...(parsed.upgrades || {}) },
@@ -106,11 +110,17 @@ export class Save {
 
   fullGameOverReset() {
     const keepBestScore = this.data.bestScore || 0;
+    const keepChristmasBest = this.data.christmasBest || 0;
+    const keepChristmasScore = this.data.christmasBestScore || 0;
     const keepMuted = !!this.data.muted;
+    const keepUiStyle = this.data.uiStyle === 'classic' ? 'classic' : 'pixel3d';
     this.data = {
       ...DEFAULT_DATA(),
       bestScore: keepBestScore,
+      christmasBest: keepChristmasBest,
+      christmasBestScore: keepChristmasScore,
       muted: keepMuted,
+      uiStyle: keepUiStyle,
     };
     this.save();
   }
@@ -122,6 +132,20 @@ export class Save {
       return true;
     }
     return false;
+  }
+
+  recordChristmas(sec, score = 0) {
+    const s = Math.floor(sec);
+    let newBest = false;
+    if (s > (this.data.christmasBest || 0)) {
+      this.data.christmasBest = s;
+      newBest = true;
+    }
+    if (score > (this.data.christmasBestScore || 0)) {
+      this.data.christmasBestScore = score;
+    }
+    this.save();
+    return newBest;
   }
 
   getUpgrade(id) {
@@ -139,5 +163,15 @@ export class Save {
     this.data.muted = !this.data.muted;
     this.save();
     return this.data.muted;
+  }
+
+  setUiStyle(style) {
+    this.data.uiStyle = style === 'classic' ? 'classic' : 'pixel3d';
+    this.save();
+    return this.data.uiStyle;
+  }
+
+  toggleUiStyle() {
+    return this.setUiStyle(this.data.uiStyle === 'classic' ? 'pixel3d' : 'classic');
   }
 }

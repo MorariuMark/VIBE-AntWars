@@ -65,8 +65,10 @@ export class BugManager {
   spawn(type, x, z, opts = {}) {
     const def = BUGS[type];
     if (!def || this.countType(type) >= (def.boss ? def.cap : def.cap - 4)) return null;
+    const env = this.game.env;
+    const initY = def.flying ? 2.2 : (env ? env.getGroundHeight(x, z) : 0);
     const b = {
-      type, def, x, z, y: def.flying ? 2.2 : 0,
+      type, def, x, z, y: initY,
       heading: Math.atan2(-z, -x),
       speed: def.speed * (0.9 + Math.random() * 0.2) * (opts.speedMul || 1),
       hp: def.hp * (opts.hpMul || 1), maxHp: def.hp * (opts.hpMul || 1),
@@ -91,6 +93,7 @@ export class BugManager {
       rot: 0,
     };
     this.bugs.push(b);
+    this._resolveSolidCollisions(b, this._buildCollisionContext(opts.ctx));
     return b;
   }
 
@@ -98,14 +101,43 @@ export class BugManager {
     const B = this.game.stage.bounds;
     const minX = B.minX - margin, maxX = B.maxX + margin, minZ = B.minZ - margin, maxZ = B.maxZ + margin;
     const w = maxX - minX, h = maxZ - minZ;
-    let r = Math.random() * (2 * w + 2 * h);
-    if (r < w) return { x: minX + r, z: minZ };
-    r -= w;
-    if (r < w) return { x: minX + r, z: maxZ };
-    r -= w;
-    if (r < h) return { x: minX, z: minZ + r };
-    r -= h;
-    return { x: maxX, z: minZ + r };
+    const obstacles = this.game.env ? this.game.env.getObstacles() : [];
+    const defs = this.game.defenses ? this.game.defenses.list : [];
+    let best = { x: minX, z: minZ };
+    for (let attempt = 0; attempt < 12; attempt++) {
+      let r = Math.random() * (2 * w + 2 * h);
+      let x, z;
+      if (r < w) { x = minX + r; z = minZ; }
+      else {
+        r -= w;
+        if (r < w) { x = minX + r; z = maxZ; }
+        else {
+          r -= w;
+          if (r < h) { x = minX; z = minZ + r; }
+          else { r -= h; x = maxX; z = minZ + r; }
+        }
+      }
+      best = { x, z };
+      let clear = true;
+      for (let i = 0; i < obstacles.length; i++) {
+        const obs = obstacles[i];
+        if (Math.hypot(x - obs.x, z - obs.z) < (obs.radius || 0.4) + 0.65) {
+          clear = false;
+          break;
+        }
+      }
+      if (clear) {
+        for (let i = 0; i < defs.length; i++) {
+          const df = defs[i];
+          if (Math.hypot(x - df.x, z - df.z) < (df.def?.radius || 0.7) + 0.65) {
+            clear = false;
+            break;
+          }
+        }
+      }
+      if (clear) return best;
+    }
+    return best;
   }
 
   spawnTrail(type, n, opts = {}) {
@@ -131,7 +163,7 @@ export class BugManager {
   kill(b, { burned = false, drowned = false } = {}) {
     b.state = 'dead';
     b.deadT = 0;
-    b.y = 0;
+    b.y = this.game.env ? this.game.env.getGroundHeight(b.x, b.z) : 0;
     b.flash = 0;
     b.burned = burned;
     b.drowned = drowned;
@@ -244,12 +276,339 @@ export class BugManager {
     for (const b of this.bugs) if (b.state !== 'dead') { b.state = 'flee'; b.stun = 0; }
   }
 
+  _buildCollisionContext(ctx) {
+    const g = this.game;
+    return {
+      ...(ctx || {}),
+      donut: ctx?.donut || g.donut,
+      env: ctx?.env || g.env,
+      defenses: ctx?.defenses !== undefined ? ctx.defenses : g.defenses,
+      domeActive: ctx?.domeActive !== undefined ? ctx.domeActive : (g.powerUps?.domeTimer > 0),
+      decoy: ctx?.decoy !== undefined ? ctx.decoy : g.powerUps?.decoyPos,
+      zapper: ctx?.zapper !== undefined ? ctx.zapper : (g.powerUps?.zapTimer > 0 ? g.powerUps.zapPos : null),
+      gifts: ctx?.gifts !== undefined ? ctx.gifts : (g.winterFX?.active ? g.winterFX.gifts : []),
+    };
+  }
+
+  _resolveSolidCollisions(b, ctx, { allowClimb = true } = {}) {
+    const def = b.def;
+    const rBug = def.radius;
+    const donut = ctx?.donut || this.game.donut;
+    const env = ctx?.env || this.game.env;
+    const defenses = ctx?.defenses !== undefined ? ctx.defenses : this.game.defenses;
+    const defs = defenses ? defenses.list : [];
+    const domeActive = ctx?.domeActive !== undefined ? ctx.domeActive : (this.game.powerUps?.domeTimer > 0);
+    const decoy = ctx?.decoy !== undefined ? ctx.decoy : this.game.powerUps?.decoyPos;
+    const zapper = ctx?.zapper !== undefined ? ctx.zapper : (this.game.powerUps?.zapTimer > 0 ? this.game.powerUps.zapPos : null);
+    const gifts = ctx?.gifts !== undefined ? ctx.gifts : (this.game.winterFX?.active ? this.game.winterFX.gifts : []);
+    const obstacles = env ? env.getObstacles() : [];
+
+    const clampKnockback = (nx, nz) => {
+      const vn = b.kvx * nx + b.kvz * nz;
+      if (vn < 0) {
+        b.kvx -= vn * nx;
+        b.kvz -= vn * nz;
+      }
+    };
+
+    const pushCircle = (cx, cz, minR, onPush = null) => {
+      const dx = b.x - cx;
+      const dz = b.z - cz;
+      const d = Math.hypot(dx, dz);
+      if (d < minR) {
+        let nx, nz;
+        if (d > 1e-5) {
+          nx = dx / d;
+          nz = dz / d;
+        } else {
+          const fallbackAng = b.heading + Math.PI + (b.seed || 0);
+          nx = Math.cos(fallbackAng);
+          nz = Math.sin(fallbackAng);
+        }
+        b.x = cx + nx * minR;
+        b.z = cz + nz * minR;
+        clampKnockback(nx, nz);
+        if (onPush) onPush(nx, nz);
+        return true;
+      }
+      return false;
+    };
+
+    const pushOBB = (obs, pad) => {
+      const cosY = Math.cos(obs.yaw);
+      const sinY = Math.sin(obs.yaw);
+      const dx = b.x - obs.x;
+      const dz = b.z - obs.z;
+      const lx = dx * cosY - dz * sinY;
+      const lz = dx * sinY + dz * cosY;
+      const cx = Math.max(-obs.hx, Math.min(obs.hx, lx));
+      const cz = Math.max(-obs.hz, Math.min(obs.hz, lz));
+      const dlx = lx - cx;
+      const dlz = lz - cz;
+      const dist2 = dlx * dlx + dlz * dlz;
+      let nlx = 0, nlz = 0, push = 0;
+      if (dist2 > 1e-8) {
+        if (dist2 >= pad * pad) return false;
+        const dist = Math.sqrt(dist2);
+        nlx = dlx / dist;
+        nlz = dlz / dist;
+        push = pad - dist;
+      } else {
+        const penX = obs.hx - Math.abs(lx);
+        const penZ = obs.hz - Math.abs(lz);
+        if (penX < penZ) {
+          nlx = lx >= 0 ? 1 : -1;
+          nlz = 0;
+          push = penX + pad;
+        } else {
+          nlx = 0;
+          nlz = lz >= 0 ? 1 : -1;
+          push = penZ + pad;
+        }
+      }
+      const nx = nlx * cosY + nlz * sinY;
+      const nz = -nlx * sinY + nlz * cosY;
+      b.x += nx * push;
+      b.z += nz * push;
+      clampKnockback(nx, nz);
+      return true;
+    };
+
+    let climbY = -Infinity;
+    for (let pass = 0; pass < 3; pass++) {
+      climbY = -Infinity;
+
+      // 1. Glass Dome (solid for ALL bugs)
+      if (domeActive) {
+        const domeR = 2.45 + rBug * 0.5;
+        pushCircle(0, 0, domeR, (nx, nz) => {
+          if (b.state === 'eat') b.state = 'walk';
+          const imp = def.boss ? 1.5 : 3.2;
+          if (b.kvx * nx + b.kvz * nz < 1.0) {
+            b.kvx = nx * imp;
+            b.kvz = nz * imp;
+          }
+        });
+      }
+
+      // 2. Donut / Cookies rim
+      if (donut && ((!def.flying && b.leap <= 0) || b.y < 0.85)) {
+        const a = Math.atan2(b.z, b.x);
+        const minR = donut.rimRadius(a) + rBug * 0.55;
+        pushCircle(0, 0, minR);
+      }
+
+      // 3. Sugar Cube Decoy
+      if (decoy) {
+        const decR = decoy.radius ?? 0.42;
+        const decTop = decoy.topY ?? 0.56;
+        if (def.flying) {
+          if (b.y < decTop + 0.08 && Math.hypot(b.x - decoy.x, b.z - decoy.z) < decR + rBug * 0.6) {
+            b.y = Math.max(b.y, decTop + 0.12);
+          }
+        } else if (b.leap > 0) {
+          if (b.y <= decTop + 0.08) pushCircle(decoy.x, decoy.z, decR + rBug * 0.72);
+        } else {
+          pushCircle(decoy.x, decoy.z, decR + rBug * 0.72);
+        }
+      }
+
+      // 4. Bug Zapper Coil
+      if (zapper) {
+        const zapR = zapper.radius ?? 0.40;
+        const zapTop = zapper.topY ?? 0.90;
+        if (def.flying) {
+          if (b.y < zapTop + 0.08 && Math.hypot(b.x - zapper.x, b.z - zapper.z) < zapR + rBug * 0.6) {
+            b.y = Math.max(b.y, zapTop + 0.12);
+          }
+        } else if (b.leap > 0) {
+          if (b.y <= zapTop + 0.08) pushCircle(zapper.x, zapper.z, zapR + rBug * 0.72);
+        } else {
+          pushCircle(zapper.x, zapper.z, zapR + rBug * 0.72);
+        }
+      }
+
+      // 5. Collectible Santa Gifts
+      for (let i = 0; i < gifts.length; i++) {
+        const gf = gifts[i];
+        const gfR = gf.radius ?? 0.36;
+        const gfTop = gf.topY ?? 0.65;
+        if (def.flying) {
+          if (b.y < gfTop + 0.08 && Math.hypot(b.x - gf.x, b.z - gf.z) < gfR + rBug * 0.6) {
+            b.y = Math.max(b.y, gfTop + 0.12);
+          }
+        } else if (b.leap > 0) {
+          if (b.y <= gfTop + 0.08) pushCircle(gf.x, gf.z, gfR + rBug * 0.72);
+        } else {
+          pushCircle(gf.x, gf.z, gfR + rBug * 0.72);
+        }
+      }
+
+      // 6. Placed Defenses
+      for (let i = 0; i < defs.length; i++) {
+        const df = defs[i];
+        if (df.type === 'acid_trap') continue;
+        const isRock = df.type === 'rock';
+        const isSugar = df.type === 'sugar_trap';
+        const solidR = df.solidRadius ?? (isSugar ? 0.46 : df.def.radius);
+        const topY = df.topY ?? (df.type === 'stick' ? 0.58 : df.type === 'honey_trap' ? 0.88 : isRock ? 0.45 : 0.68);
+        if (def.flying) {
+          if (b.y < topY + 0.08 && Math.hypot(b.x - df.x, b.z - df.z) < solidR + rBug * 0.6) {
+            b.y = Math.max(b.y, topY + 0.12);
+          }
+        } else if (b.leap > 0) {
+          if (!isRock && b.y <= topY + 0.08) {
+            pushCircle(df.x, df.z, solidR + rBug * 0.75);
+          }
+        } else if (def.climbImmune) {
+          if (allowClimb && Math.hypot(b.x - df.x, b.z - df.z) < solidR + rBug * 0.55) {
+            climbY = Math.max(climbY, topY + 0.02);
+          }
+        } else if (isRock) {
+          if (allowClimb) {
+            const rockR = solidR + rBug * 0.4;
+            const d = Math.hypot(b.x - df.x, b.z - df.z);
+            if (d < rockR) {
+              const frac = 1 - d / rockR;
+              const gy = env ? env.getGroundHeight(b.x, b.z) : 0;
+              climbY = Math.max(climbY, gy + frac * 0.42);
+            }
+          }
+        } else {
+          pushCircle(df.x, df.z, solidR + rBug * 0.75);
+        }
+      }
+
+      // 7. Environment Static Obstacles
+      for (let i = 0; i < obstacles.length; i++) {
+        const obs = obstacles[i];
+        if (obs.tall) {
+          if (b.y < obs.topY) {
+            pushCircle(obs.x, obs.z, obs.radius + rBug * 0.72);
+          }
+        } else if (obs.kind === 'candy_cane') {
+          if (def.flying || b.leap > 0) {
+            if (b.y < obs.topY) pushCircle(obs.x, obs.z, obs.radius + rBug * 0.72);
+          } else {
+            pushCircle(obs.x, obs.z, obs.radius + rBug * 0.72);
+          }
+        } else if (obs.shape === 'obb') {
+          if (def.flying) {
+            if (b.y < obs.topY + 0.08 && Math.hypot(b.x - obs.x, b.z - obs.z) < obs.radius + rBug * 0.6) {
+              b.y = Math.max(b.y, obs.topY + 0.12);
+            }
+          } else if (b.leap > 0) {
+            if (b.y <= obs.topY + 0.08) pushOBB(obs, rBug * 0.72);
+          } else {
+            pushOBB(obs, rBug * 0.72);
+          }
+        } else {
+          if (def.flying) {
+            if (b.y < obs.topY + 0.08 && Math.hypot(b.x - obs.x, b.z - obs.z) < obs.radius + rBug * 0.6) {
+              b.y = Math.max(b.y, obs.topY + 0.12);
+            }
+          } else if (b.leap > 0) {
+            if (b.y <= obs.topY + 0.08) pushCircle(obs.x, obs.z, obs.radius + rBug * 0.72);
+          } else if (def.climbImmune && obs.climbable) {
+            if (allowClimb && Math.hypot(b.x - obs.x, b.z - obs.z) < obs.radius + rBug * 0.55) {
+              climbY = Math.max(climbY, obs.topY + 0.02);
+            }
+          } else {
+            pushCircle(obs.x, obs.z, obs.radius + rBug * 0.72);
+          }
+        }
+      }
+    }
+
+    let groundY = env ? env.getGroundHeight(b.x, b.z) : 0;
+    if (donut?.frosting === 'cookies' && !def.flying && b.leap <= 0) {
+      const pr = donut.plateRadius || 0;
+      if (pr > 0 && Math.hypot(b.x, b.z) <= pr) {
+        groundY = Math.max(groundY, 0.12);
+      }
+    }
+    if (!def.flying && b.leap <= 0) {
+      b.y = Math.max(groundY, climbY);
+    } else if (def.flying) {
+      b.y = Math.max(b.y, groundY + 0.15);
+    } else if (b.leap > 0) {
+      b.y = Math.max(b.y, groundY);
+    }
+  }
+
+  _computeSteering(b, tx, tz, ctx, mode, baitTarget) {
+    const dx = tx - b.x;
+    const dz = tz - b.z;
+    const dTarget = Math.hypot(dx, dz);
+    if (dTarget < 0.08) return { sx: 0, sz: 0 };
+    const ux = dx / dTarget;
+    const uz = dz / dTarget;
+    const def = b.def;
+    const lookAhead = Math.min(dTarget, 1.35 + def.radius * 1.5);
+    const sideSign = (Math.floor((b.seed || 0) * 13) % 2 === 0) ? 1 : -1;
+
+    let sx = 0, sz = 0;
+    const addSteer = (ox, oz, sRad) => {
+      const rx = ox - b.x;
+      const rz = oz - b.z;
+      const proj = rx * ux + rz * uz;
+      if (proj < -0.1 || proj > lookAhead + sRad) return;
+      const perp = rx * (-uz) + rz * ux;
+      const clearR = sRad + def.radius * 0.85 + 0.2;
+      if (Math.abs(perp) >= clearR) return;
+      const dir = Math.abs(perp) > 0.08 ? (perp > 0 ? -1 : 1) : sideSign;
+      const w = (1 - Math.abs(perp) / clearR) * (1 - Math.max(0, proj) / (lookAhead + sRad + 0.15)) * 3.8;
+      sx += (-uz * dir) * w;
+      sz += (ux * dir) * w;
+    };
+
+    if (ctx.domeActive) {
+      addSteer(0, 0, 2.45);
+    }
+    if (ctx.decoy && mode !== 'decoy') {
+      if (!def.flying) addSteer(ctx.decoy.x, ctx.decoy.z, ctx.decoy.radius ?? 0.42);
+    }
+    if (ctx.zapper && !def.flying) {
+      addSteer(ctx.zapper.x, ctx.zapper.z, ctx.zapper.radius ?? 0.40);
+    }
+    if (!def.flying && ctx.gifts) {
+      for (let i = 0; i < ctx.gifts.length; i++) {
+        const gf = ctx.gifts[i];
+        addSteer(gf.x, gf.z, gf.radius ?? 0.36);
+      }
+    }
+    if (!def.flying && ctx.defenses) {
+      const defs = ctx.defenses.list;
+      for (let i = 0; i < defs.length; i++) {
+        const df = defs[i];
+        // Do NOT steer around stick / honey_trap walls or acid puddles or current baitTarget
+        if (df.type === 'sugar_trap' && df !== baitTarget && !def.climbImmune) {
+          addSteer(df.x, df.z, df.solidRadius ?? 0.46);
+        }
+      }
+    }
+    const obstacles = ctx.env ? ctx.env.getObstacles() : [];
+    for (let i = 0; i < obstacles.length; i++) {
+      const obs = obstacles[i];
+      if (obs.tall) {
+        if (b.y < obs.topY) addSteer(obs.x, obs.z, obs.radius);
+      } else if (obs.kind === 'candy_cane') {
+        if (!def.flying || b.y < obs.topY) addSteer(obs.x, obs.z, obs.radius);
+      } else if (!def.flying) {
+        if (def.climbImmune && obs.climbable) continue;
+        addSteer(obs.x, obs.z, obs.radius);
+      }
+    }
+    return { sx, sz };
+  }
+
   /**
-   * ctx: { donut, frozen, decoy, decoyRange, eatMult, zones, defenses, onBite, onZoneKill, onBossAction, allowBossAction }
+   * ctx: { donut, env, frozen, decoy, decoyRange, domeActive, zapper, gifts, eatMult, zones, defenses, onBite, onZoneKill, onBossAction, allowBossAction }
    */
   update(dt, ctx) {
     this.time += dt;
-    const { donut } = ctx;
+    const fullCtx = this._buildCollisionContext(ctx);
+    const { donut } = fullCtx;
     const B = this.game.stage.bounds;
     let alive = 0;
     for (let i = this.bugs.length - 1; i >= 0; i--) {
@@ -261,11 +620,19 @@ export class BugManager {
         continue;
       }
       alive++;
-      this.updateBug(b, dt, ctx, donut, B);
+      this.updateBug(b, dt, fullCtx, donut, B);
     }
     this.aliveCount = alive;
-    this.separate();
-    this.render(ctx.frozen > 0);
+    for (let pass = 0; pass < 2; pass++) {
+      this.separate();
+      for (let i = 0; i < this.bugs.length; i++) {
+        const b = this.bugs[i];
+        if (b.state !== 'dead' && b.state !== 'gone') {
+          this._resolveSolidCollisions(b, fullCtx);
+        }
+      }
+    }
+    this.render(fullCtx.frozen > 0);
   }
 
   updateBug(b, dt, ctx, donut, B) {
@@ -314,6 +681,7 @@ export class BugManager {
     // Knockback velocity
     if (b.kvx || b.kvz) {
       b.x += b.kvx * dt; b.z += b.kvz * dt;
+      this._resolveSolidCollisions(b, ctx);
       const k = Math.pow(0.002, dt);
       b.kvx *= k; b.kvz *= k;
       if (Math.abs(b.kvx) + Math.abs(b.kvz) < 0.05) { b.kvx = 0; b.kvz = 0; }
@@ -331,12 +699,17 @@ export class BugManager {
       b.y += (ty - b.y) * Math.min(1, dt * 3.2);
     }
 
-    if (ctx.frozen > 0 && b.state !== 'flee') { b.amp = 0; return; }
+    if (ctx.frozen > 0 && b.state !== 'flee') {
+      b.amp = 0;
+      this._resolveSolidCollisions(b, ctx);
+      return;
+    }
 
     if (b.stun > 0) {
       b.stun -= dt;
       b.phase += dt * 35;
       b.amp = 1.4;
+      this._resolveSolidCollisions(b, ctx);
       return;
     }
 
@@ -345,9 +718,24 @@ export class BugManager {
       const k = Math.min(1, b.leapT / b.leap);
       b.x = b.lfx + (b.ltx - b.lfx) * k;
       b.z = b.lfz + (b.ltz - b.lfz) * k;
-      b.y = Math.sin(k * Math.PI) * (def.boss ? 1.65 : 1.25);
+      const baseGY = ctx.env ? ctx.env.getGroundHeight(b.x, b.z) : 0;
+      b.y = baseGY + Math.sin(k * Math.PI) * (def.boss ? 1.65 : 1.25);
       b.phase += dt * 40;
-      if (k >= 1) { b.leap = 0; b.y = 0; if (b.state === 'eat') b.state = 'walk'; }
+      if (k >= 1) {
+        b.leap = 0;
+        b.y = baseGY;
+        if (b.state === 'eat') b.state = 'walk';
+        this._resolveSolidCollisions(b, ctx);
+      } else {
+        const px = b.x, pz = b.z;
+        this._resolveSolidCollisions(b, ctx, { allowClimb: false });
+        if (b.x !== px || b.z !== pz) {
+          b.lfx += b.x - px;
+          b.lfz += b.z - pz;
+          b.ltx += b.x - px;
+          b.ltz += b.z - pz;
+        }
+      }
       return;
     }
 
@@ -436,6 +824,9 @@ export class BugManager {
     if (b.enrageT > 0) speed *= 1.5;
     if (b.rallyT > 0) speed *= 1.35;
     if (b.dashT > 0) speed *= 2.8;
+    if (ctx.chillMult !== undefined && ctx.chillMult < 1 && b.state !== 'flee') {
+      speed *= ctx.chillMult;
+    }
     if (b.poisonT > 0) {
       const slow = def.climbImmune ? Math.max(0.65, b.poisonSlow) : b.poisonSlow;
       speed *= slow;
@@ -526,10 +917,9 @@ export class BugManager {
     }
 
     // --- Defense obstacles & baits ---
-    let climbY = 0;
+    let baitTarget = null;
     if (!def.flying && b.state !== 'flee' && ctx.defenses) {
       const defs = ctx.defenses.list;
-      let baitTarget = null;
       let baitDist = 4.2;
       for (let i = 0; i < defs.length; i++) {
         const df = defs[i];
@@ -560,15 +950,12 @@ export class BugManager {
                   : 1.0;
               ctx.defenses.damage(df, Math.max(0.8, def.bite * 0.9 * smashMult));
             }
-            b.y = 0;
+            this._resolveSolidCollisions(b, ctx);
             return;
           }
         } else if (df.type === 'rock' && !def.climbImmune) {
           const rockR = df.def.radius + def.radius * 0.4;
           if (d < rockR) {
-            // Climb slowly up and over the pebble mound
-            const frac = 1 - d / rockR;
-            climbY = Math.max(climbY, frac * 0.42);
             speed *= 0.34;
             b.defBiteT -= dt;
             if (b.defBiteT <= 0) {
@@ -596,22 +983,22 @@ export class BugManager {
             b.defBiteT = 0.65;
             ctx.defenses.damage(baitTarget, Math.max(0.8, def.bite));
           }
-          b.y = climbY;
+          this._resolveSolidCollisions(b, ctx);
           return;
         }
-        // Walk toward sugar bait
-        const want = Math.atan2(baitTarget.z - b.z, baitTarget.x - b.x);
+        // Walk toward sugar bait with predictive steering around non-attackable props
+        const st = this._computeSteering(b, baitTarget.x, baitTarget.z, ctx, 'bait', baitTarget);
+        const want = Math.atan2((baitTarget.z - b.z) + steerZ + st.sz, (baitTarget.x - b.x) + steerX + st.sx);
         b.heading += angDiff(b.heading, want) * Math.min(1, dt * 7);
         const step = Math.min(speed * dt, bd - stopR);
         b.x += Math.cos(b.heading) * step;
         b.z += Math.sin(b.heading) * step;
-        b.y = climbY;
         b.phase += dt * Math.max(speed, 0.1) * (11 / def.scale);
         b.amp = 1;
+        this._resolveSolidCollisions(b, ctx);
         return;
       }
     }
-    if (!def.flying) b.y = climbY;
 
     // --- decide main target ---
     let tx = 0, tz = 0, arriveR = 0.15, mode = 'donut';
@@ -631,10 +1018,16 @@ export class BugManager {
       if (b.state === 'eat') b.state = 'walk';
     } else {
       if (b.state === 'eat' || b.state === 'eatDecoy') {
-        if (b.state === 'eatDecoy') { b.state = 'walk'; }
-        else {
+        if (b.state === 'eatDecoy' || ctx.domeActive) {
+          b.state = 'walk';
+        } else {
           const seg = donut.nearestAlive(b.eatAngle);
-          if (!seg) { b.amp = 0.3; b.phase += dt * 10; return; }
+          if (!seg) {
+            b.amp = 0.3;
+            b.phase += dt * 10;
+            this._resolveSolidCollisions(b, ctx);
+            return;
+          }
           if (donut.segIndex(seg.angle) !== donut.segIndex(b.eatAngle)) {
             b.state = 'walk';
           } else {
@@ -651,6 +1044,7 @@ export class BugManager {
               b.biteT = def.biteInterval * (0.85 + Math.random() * 0.3);
               ctx.onBite && ctx.onBite(b, def.bite * ctx.eatMult, b.eatAngle);
             }
+            this._resolveSolidCollisions(b, ctx);
             return;
           }
         }
@@ -673,17 +1067,28 @@ export class BugManager {
     const dx = tx - b.x, dz = tz - b.z;
     const dTarget = Math.hypot(dx, dz);
     if (mode !== 'flee' && dTarget < arriveR + (mode === 'donut' ? 0.25 : 0.1)) {
-      if (mode === 'donut' && donut.nearestAlive(b.eatAngle)) { b.state = 'eat'; return; }
+      if (mode === 'donut' && !ctx.domeActive && donut.nearestAlive(b.eatAngle)) {
+        b.state = 'eat';
+        this._resolveSolidCollisions(b, ctx);
+        return;
+      }
       if (mode === 'decoy') {
         b.state = 'eatDecoy';
         b.heading += angDiff(b.heading, Math.atan2(ctx.decoy.z - b.z, ctx.decoy.x - b.x)) * Math.min(1, dt * 8);
         b.phase += dt * 9; b.amp = 0.35;
+        this._resolveSolidCollisions(b, ctx);
         return;
       }
     }
-    if (b.state === 'eatDecoy' && mode === 'decoy') { b.phase += dt * 9; b.amp = 0.35; return; }
+    if (b.state === 'eatDecoy' && mode === 'decoy') {
+      b.phase += dt * 9;
+      b.amp = 0.35;
+      this._resolveSolidCollisions(b, ctx);
+      return;
+    }
 
-    let desired = Math.atan2(dz + steerZ, dx + steerX);
+    const st = this._computeSteering(b, tx, tz, ctx, mode, baitTarget);
+    let desired = Math.atan2(dz + steerZ + st.sz, dx + steerX + st.sx);
     desired += Math.sin(t * 2.1 + b.seed) * wob * Math.min(1, dTarget / 3);
     const turn = (b.type === 'roach' || b.type === 'spider') ? 10 : 6;
     b.heading += angDiff(b.heading, desired) * Math.min(1, dt * turn);
@@ -693,23 +1098,7 @@ export class BugManager {
     b.phase += dt * (def.flying ? 26 : Math.max(speed, 0.0) * (11 / def.scale));
     b.amp = def.flying ? 1 : (speed > 0.01 ? 1 : 0.15);
 
-    if (mode !== 'flee' && ctx.domeActive) {
-      if (b.state === 'eat') b.state = 'walk';
-      const d2 = Math.hypot(b.x, b.z);
-      const domeR = 2.45 + def.radius * 0.5;
-      if (d2 < domeR && d2 > 0.001) {
-        const nx = b.x / d2, nz = b.z / d2;
-        b.x = nx * domeR;
-        b.z = nz * domeR;
-        b.kvx = nx * (def.boss ? 1.5 : 3.2);
-        b.kvz = nz * (def.boss ? 1.5 : 3.2);
-      }
-    } else if (mode !== 'flee' && !def.flying) {
-      const d2 = Math.hypot(b.x, b.z);
-      const a2 = Math.atan2(b.z, b.x);
-      const minR = donut.rimRadius(a2) + def.radius * 0.55;
-      if (d2 < minR && d2 > 0.001) { b.x = (b.x / d2) * minR; b.z = (b.z / d2) * minR; }
-    }
+    this._resolveSolidCollisions(b, ctx);
   }
 
   separate() {
@@ -779,7 +1168,7 @@ export class BugManager {
         } else {
           _s.set(s * 1.3 * fade, s * 0.16 * fade, s * 1.3 * fade);
         }
-        y = 0.058;
+        y = (this.game.env ? this.game.env.getGroundHeight(b.x, b.z) : 0) + 0.025;
       } else {
         const bob = b.def.flying ? Math.sin(this.time * 6 + b.seed) * 0.06 : 0;
         y += bob + (b.def.flying ? 0 : 0.025);

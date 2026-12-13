@@ -230,4 +230,17 @@ export class Audio {
   click() {
     this._tone(520, 420, 0.04, 'sine', 0.1);
   }
+
+  jingle() {
+    const notes = [1046, 1318, 1568, 2093];
+    notes.forEach((f, i) => {
+      this._tone(f, f * 1.01, 0.16, 'triangle', 0.12, i * 0.055);
+      this._tone(f * 2, f * 2, 0.12, 'sine', 0.05, i * 0.055);
+    });
+  }
+
+  blizzard() {
+    this._noise(0.85, 900, 0.14, 'bandpass', 0);
+    this._tone(740, 420, 0.55, 'sine', 0.07, 0.05);
+  }
 }

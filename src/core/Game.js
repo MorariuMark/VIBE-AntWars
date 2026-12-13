@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { LEVELS, ENDLESS, DEMO } from '../data/levels.js';
+import { LEVELS, ENDLESS, CHRISTMAS_ENDLESS, DEMO } from '../data/levels.js';
 import { DEFENSES, POWERUPS, POWERUP_TYPES, computeStats, healCost } from '../data/upgrades.js';
 import { Save } from './Save.js';
 import { Audio } from './Audio.js';
 import { Stage } from '../world/Stage.js';
 import { Environment } from '../world/Environment.js';
+import { WinterFX } from '../world/WinterFX.js';
 import { Donut, DONUT_R, DONUT_T } from '../models/Donut.js';
 import { Hand } from '../models/Hand.js';
 import { Particles, Splats, Rings } from '../systems/Particles.js';
@@ -20,6 +21,7 @@ export class Game {
     this.audio = new Audio(this.save);
     this.stage = new Stage(container);
     this.env = new Environment(this.stage.scene);
+    this.winterFX = new WinterFX(this);
     this.donut = new Donut(this.stage.scene);
     this.hand = new Hand(this.stage.scene);
     this.particles = new Particles(this.stage.scene);
@@ -36,6 +38,7 @@ export class Game {
     this.pendingNextLevel = this.save.data.runLevel || 1;
     this.selectedDefense = 'stick';
     this._levelStartDefenses = [];
+    this._pendingBuildPalette = null;
     this.squashedCount = 0;
     this.levelCrumbs = 0;
     this.streak = 0;
@@ -119,9 +122,13 @@ export class Game {
   _enterMenuDemo() {
     this.state = 'menu';
     this.currentLevel = DEMO;
+    this._pendingBuildPalette = null;
     this.stage.setZoom(1);
     this.stage.setTheme(DEMO.theme);
+    this.env.setWinter(false);
     this.env.setBlanket(DEMO.blanket);
+    this.winterFX.setActive(false);
+    this.ui.setChristmasMode(false);
     this.donut.reset(100, DEMO.frosting);
     this.bugs.clear();
     this.splats.clear();
@@ -148,8 +155,9 @@ export class Game {
   }
 
   startLevel(id, opts = {}) {
-    const isEndless = id === 'endless';
-    const lvl = isEndless ? ENDLESS : (LEVELS.find((l) => l.id === id) || LEVELS[0]);
+    const isChristmas = id === 'christmas';
+    const isEndless = id === 'endless' || isChristmas;
+    const lvl = isChristmas ? CHRISTMAS_ENDLESS : isEndless ? ENDLESS : (LEVELS.find((l) => l.id === id) || LEVELS[0]);
     this.currentLevel = lvl;
     this.stats = computeStats(this.save.data.upgrades);
     this.squashedCount = 0;
@@ -166,7 +174,19 @@ export class Game {
 
     this.stage.setZoom(isEndless ? 12 : lvl.id);
     this.stage.setTheme(lvl.theme);
-    this.env.setBlanket(lvl.blanket);
+    this.env.setWinter(isChristmas);
+    if (!isChristmas && !isEndless && this.state === 'build' && !opts.freshRun && this._pendingBuildPalette?.levelId === lvl.id) {
+      this.env.setBlanket(this._pendingBuildPalette.palette);
+    } else {
+      this.env.randomizeBlanket({ christmas: isChristmas });
+    }
+    this._pendingBuildPalette = null;
+    this.winterFX.setActive(isChristmas);
+    this.ui.setChristmasMode(isChristmas);
+    if (isChristmas) {
+      this.winterFX.reset();
+      this.audio.jingle();
+    }
 
     if (!isEndless && !opts.freshRun && this.save.data.donutSegments) {
       this.donut.loadSegments(this.stats.donutHP, this.save.data.donutSegments, lvl.frosting);
@@ -215,7 +235,11 @@ export class Game {
     this.stats = computeStats(this.save.data.upgrades);
     this.stage.setZoom(lvl.id);
     this.stage.setTheme(lvl.theme);
-    this.env.setBlanket(lvl.blanket);
+    this.env.setWinter(false);
+    const buildPalette = this.env.randomizeBlanket({ christmas: false });
+    this._pendingBuildPalette = { levelId: id, palette: buildPalette };
+    this.winterFX.setActive(false);
+    this.ui.setChristmasMode(false);
 
     if (this.save.data.donutSegments) {
       this.donut.loadSegments(this.stats.donutHP, this.save.data.donutSegments, lvl.frosting);
@@ -542,6 +566,8 @@ export class Game {
     }
 
     // Collect nearby pickups
+    const isChristmas = this.currentLevel?.id === 'christmas';
+    const giftsHit = isChristmas && this.winterFX.checkCollect(x, z, radius).length > 0;
     const picked = this.powerUps.checkCollect(x, z, radius);
     for (const pk of picked) {
       if (pk.type === 'heal') {
@@ -554,7 +580,7 @@ export class Game {
         this.particles.burst(0, 0, { count: 10, colors: ['#ff85b3', '#7ee07e'], speed: 3.5, up: 4, size: 0.1, y: 0.8 });
         this.ui.spawnWorldFloat(
           this.stage.worldToScreen(new THREE.Vector3(pk.x, 0.85, pk.z)),
-          '+8% DONUT HP!',
+          isChristmas ? '+8% COOKIE HP!' : '+8% DONUT HP!',
           '#ff7eb0',
         );
       } else {
@@ -578,7 +604,7 @@ export class Game {
 
     // Accuracy Streak evaluation (per level run)
     const hitBug = res.killed.length > 0 || res.hit.length > 0;
-    const hitSomethingElse = picked.length > 0 || res.dodged.length > 0 || res.missed.length > 0 || res.parried.length > 0;
+    const hitSomethingElse = picked.length > 0 || giftsHit || res.dodged.length > 0 || res.missed.length > 0 || res.parried.length > 0;
     if (hitBug) {
       this.streak++;
       if (this.streak > this.levelBestStreak) this.levelBestStreak = this.streak;
@@ -704,8 +730,11 @@ export class Game {
     this.audio.lose();
     const levelStreak = this.levelBestStreak;
     this.streak = 0;
-    if (this.currentLevel.id === 'endless') {
-      const newBest = this.save.recordEndless(this.waves.elapsed);
+    if (this.currentLevel.id === 'endless' || this.currentLevel.id === 'christmas') {
+      const isChristmas = this.currentLevel.id === 'christmas';
+      const newBest = isChristmas
+        ? this.save.recordChristmas(this.waves.elapsed, this.score)
+        : this.save.recordEndless(this.waves.elapsed);
       this.ui.showResult({
         won: false,
         gameOver: false,
@@ -716,7 +745,7 @@ export class Game {
         crumbsEarned: this.levelCrumbs,
         donutPct: 0,
         score: this.score,
-        highScore: this.save.data.bestScore || 0,
+        highScore: isChristmas ? (this.save.data.christmasBestScore || 0) : (this.save.data.bestScore || 0),
         newHighScore: false,
         bestStreak: levelStreak,
         timeSurvived: this.waves.elapsed,
@@ -795,11 +824,13 @@ export class Game {
 
     if (this.state === 'playing' || this.state === 'menu') {
       const isPlaying = this.state === 'playing';
+      const isChristmas = isPlaying && this.currentLevel?.id === 'christmas';
       if (isPlaying) {
         this.waves.update(dt);
         this.powerUps.update(dt, true);
         this.defenses.update(dt, true);
         this.hand.update(dt, this.powerUps.rapid > 0);
+        if (isChristmas) this.winterFX.update(dt, true);
       } else {
         this.waves.update(dt);
         if (this.donut.fraction < 0.65) {
@@ -809,13 +840,17 @@ export class Game {
 
       this.bugs.update(dt, {
         donut: this.donut,
+        env: this.env,
         frozen: this.powerUps.frozen,
         decoy: this.powerUps.decoyPos,
         decoyRange: this.powerUps.decoyRange,
         domeActive: this.powerUps.domeTimer > 0,
+        zapper: this.powerUps.zapTimer > 0 ? this.powerUps.zapPos : null,
+        gifts: isChristmas ? this.winterFX.gifts : [],
+        chillMult: isChristmas ? this.winterFX.chillFactor : 1,
         eatMult: isPlaying ? this.stats.eatMult : 0.4,
         zones: isPlaying ? this.powerUps.zones : [],
-        defenses: isPlaying ? this.defenses : null,
+        defenses: this.defenses,
         allowBossAction: isPlaying,
         onBite: (b, dmg, angle) => {
           if (this.powerUps.domeTimer > 0) return;
@@ -880,7 +915,9 @@ export class Game {
         this.ui.updateHUD({
           ants: this.bugs.aliveCount,
           timeSec: this.waves.timeRemaining(),
-          isEndless: this.currentLevel.id === 'endless',
+          isEndless: this.currentLevel.id === 'endless' || isChristmas,
+          isChristmas,
+          blizzardActive: isChristmas && this.winterFX.blizzardTimer > 0,
           donutFraction: this.donut.fraction,
           crumbs: this.save.data.crumbs,
           lives: this.save.data.lives ?? 3,
@@ -904,13 +941,28 @@ export class Game {
       this.particles.update(dt);
       this.defenses.update(dt, false);
     } else if (this.state === 'won' || this.state === 'lost') {
-      this.bugs.update(dt, { donut: this.donut, frozen: 0, decoy: null, eatMult: 0, zones: [], defenses: null, allowBossAction: false });
+      const isChristmas = this.currentLevel?.id === 'christmas';
+      if (isChristmas) this.winterFX.update(dt, false);
+      this.bugs.update(dt, {
+        donut: this.donut,
+        env: this.env,
+        frozen: 0,
+        decoy: null,
+        domeActive: this.powerUps.domeTimer > 0,
+        zapper: this.powerUps.zapTimer > 0 ? this.powerUps.zapPos : null,
+        gifts: isChristmas ? this.winterFX.gifts : [],
+        eatMult: 0,
+        zones: [],
+        defenses: this.defenses,
+        allowBossAction: false,
+      });
       this.donut.update(dt, now / 1000);
       this.particles.update(dt);
       this.splats.update(dt);
       this.rings.update(dt);
     }
 
+    this.env.update(dt, now / 1000);
     this.stage.update(dt);
     this.stage.render();
   }

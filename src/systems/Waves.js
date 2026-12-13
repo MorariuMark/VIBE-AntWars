@@ -51,7 +51,7 @@ export class Waves {
     if (!this.level) return;
     this.elapsed += dt;
     const lvl = this.level;
-    const isEndless = lvl.id === 'endless';
+    const isEndless = lvl.id === 'endless' || lvl.id === 'christmas';
     const isDemo = lvl.id === 'demo';
     const isFinite = Number.isFinite(lvl.duration);
 

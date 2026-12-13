@@ -209,8 +209,9 @@ export class Defenses {
     const def = DEFENSES[type];
     if (!def) return null;
     const seed = seedOverride ?? (Math.random() * 1000 + 1);
+    const groundY = Math.min(0, this.game.env?.getGroundHeight(x, z) ?? 0);
     const g = new THREE.Group();
-    g.position.set(x, 0, z);
+    g.position.set(x, groundY, z);
 
     const mesh = buildDefenseMesh(type, seed);
     // Face directly away from donut at (0, 0): local +Z points outward
@@ -244,11 +245,24 @@ export class Defenses {
     g.add(hpBar);
 
     this.group.add(g);
+    const solidRadius = type === 'sugar_trap' ? 0.46 : type === 'acid_trap' ? 0 : def.radius;
+    const topY = type === 'stick'
+      ? 0.58
+      : type === 'honey_trap'
+        ? 0.88
+        : type === 'rock'
+          ? 0.45
+          : type === 'sugar_trap'
+            ? 0.68
+            : 0.06;
     const entry = {
       type,
       def,
       x,
       z,
+      solidRadius,
+      topY,
+      climbable: true,
       seed,
       hp: hpOverride != null ? Math.min(def.hp, hpOverride) : def.hp,
       maxHp: def.hp,
